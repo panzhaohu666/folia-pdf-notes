@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Book, validate, newBook } from './model'
+import { type Book, lastPage, validate, newBook } from './model'
 
 export function atomicWrite(path: string, data: string) {
   writeFileSync(path + '.tmp', data, { encoding: 'utf8', flush: true })
@@ -9,7 +9,7 @@ export function atomicWrite(path: string, data: string) {
 const suffix = '.pdfnotes.json'
 
 function exceedsPageCount(book: Book, total: number) {
-  return book.page > total || book.bookmarks.some(p => p > total) || book.notes.some(n => n.page > total)
+  return book.page > total || book.bookmarks.some(p => p > total) || book.notes.some(n => lastPage(n) > total)
 }
 
 export class Library {
@@ -71,7 +71,7 @@ export class Library {
     const repaired = {
       ...book, ...(book.page > total ? {page:1,offset:0} : {}),
       bookmarks: book.bookmarks.filter(p => p <= total),
-      notes: book.notes.filter(n => n.page <= total)
+      notes: book.notes.filter(n => lastPage(n) <= total)
     }
     this.save(repaired)
     return repaired

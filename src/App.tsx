@@ -301,7 +301,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
     if (!info) { say('请先选中一段文字'); return }
     const {page,rects,quote,image} = info
     const time = new Date().toISOString()
-    const note = {id:crypto.randomUUID(),kind,color,page,rects,quote,image,anchor:info.anchor,createdAt:time,updatedAt:time,body:''}
+    const note = {id:crypto.randomUUID(),kind,color,page,rects,quote,image,anchor:info.anchor,segments:info.segments,createdAt:time,updatedAt:time,body:''}
     window.getSelection()?.removeAllRanges()
     setSelection(undefined)
     if (kind === 'note' || kind === 'box') setEditing(note)

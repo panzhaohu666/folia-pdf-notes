@@ -30,10 +30,12 @@
 .epub-body pre { white-space:pre-wrap }
 .epub-body table { width:100%; border-collapse:collapse; table-layout:fixed }
 .epub-body :is(td,th) { border:1px solid var(--line); padding:.35em }
-.epub-content .mark { mix-blend-mode:normal }
-.epub-content .mark.highlight { opacity:.42 }
-.epub-content .mark.active { outline-color:var(--teal) }
+.epub-reader .mark { mix-blend-mode:normal }
+.epub-reader .mark.highlight { opacity:.42 }
+.epub-reader .mark.active { outline-color:var(--teal) }
 .epub-steps { padding-top:16px; border-top:1px solid var(--line) }
 @media (max-width:1050px) {
   .epub-sheet { padding:20px }
 }
+.epub-sheet + .epub-sheet { margin-top:18px }
+.epub-reader { overflow-anchor:none }

@@ -6,7 +6,13 @@ export const labels = {
 }
 export type Kind = keyof typeof labels
 export type Rect = [number, number, number, number]
+export interface Segment {
+  page:number
+  rects:Rect[]
+  anchor?:[number,number]
+}
 export interface Note {
+  segments?: Segment[]
   id: string
   kind: Kind
   page: number
@@ -76,16 +82,34 @@ function validInk(ink:Note['ink']) {
     Array.isArray(ink.points) && ink.points.length > 0 && ink.points.length <= 50000 &&
     ink.points.every(p=>Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
 }
+export function lastPage(n: Note) { return n.segments?.at(-1)?.page ?? n.page }
+export function pageRange(n:Note) {
+  return n.segments ? n.page+'-'+lastPage(n) : String(n.page)
+}
+export function notesAt(notes:Note[], page:number) {
+  return notes.flatMap(n=>{
+    if (n.page === page) return [n]
+    const part = n.segments?.find(p=>p.page===page)
+    return part ? [{...n,...part}] : []
+  })
+}
+function validPart(p:Segment) {
+  return p && pageNumber(p.page) && Array.isArray(p.rects) && p.rects.length > 0 &&
+    p.rects.every(r=>Array.isArray(r) && r.length===4 && r.every(Number.isFinite)) &&
+    (p.anchor === undefined || (Array.isArray(p.anchor) && p.anchor.length===2 &&
+      p.anchor.every(Number.isSafeInteger) && p.anchor[0]>=0 && p.anchor[1]>p.anchor[0]))
+}
 function validNote(n: Note) {
   return n && typeof n.id === 'string' && /^[\w-]{1,100}$/.test(n.id) &&
     typeof n.kind === 'string' && Object.hasOwn(labels, n.kind) && pageNumber(n.page) &&
     (n.kind === 'ink' ? validInk(n.ink) : n.ink === undefined) &&
-    (n.anchor === undefined || (Array.isArray(n.anchor) && n.anchor.length === 2 &&
-      n.anchor.every(Number.isSafeInteger) && n.anchor[0] >= 0 && n.anchor[1] > n.anchor[0])) &&
+    validPart(n) && (n.segments === undefined || (Array.isArray(n.segments) &&
+      n.kind !== 'ink' && n.kind !== 'box' && n.segments.length >= 2 &&
+      n.segments.every((part,i,list)=>validPart(part) && !!part.anchor === !!n.anchor &&
+        (i===0 ? part.page===n.page && JSON.stringify(part.rects)===JSON.stringify(n.rects) &&
+          JSON.stringify(part.anchor)===JSON.stringify(n.anchor) : part.page>list[i-1].page)))) &&
     typeof n.quote === 'string' && typeof n.body === 'string' && colors.includes(n.color) &&
     validTime(n.createdAt) && validTime(n.updatedAt) &&
-    Array.isArray(n.rects) && n.rects.length > 0 &&
-    n.rects.every(r => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite)) &&
     (n.image === undefined || (typeof n.image === 'string' &&
       /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(n.image)))
 }
@@ -116,12 +140,12 @@ export function exportNotes(book: Book, format: 'md' | 'tsv') {
   if (format === 'tsv') {
     return ['#separator:tab', '#html:true', ...notes.map(n => {
       const image = n.image ? `<br><img src="${n.image}">` : ''
-      return `${htmlText(n.quote || labels[n.kind])}${image}\t${htmlText(n.body || labels[n.kind])}\t${n.page}`
+      return `${htmlText(n.quote || labels[n.kind])}${image}\t${htmlText(n.body || labels[n.kind])}\t${pageRange(n)}`
     })].join('\r\n') + '\r\n'
   }
   return '# ' + book.name + '\n\n' + notes.map(n => {
     const quote = n.quote.replace(/\r?\n/g, '\n> ')
-    const image = n.image ? `\n\n![第 ${n.page} 页摘录](${n.image})` : ''
-    return `## 第 ${n.page} 页 · ${labels[n.kind]}\n\n> ${quote}${image}\n\n${n.body}\n`
+    const image = n.image ? `\n\n![第 ${pageRange(n)} 页摘录](${n.image})` : ''
+    return `## 第 ${pageRange(n)} 页 · ${labels[n.kind]}\n\n> ${quote}${image}\n\n${n.body}\n`
   }).join('\n')
 }

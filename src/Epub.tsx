@@ -4,7 +4,8 @@ import Archive from 'epubjs/src/archive'
 import Packaging from 'epubjs/src/packaging'
 import Navigation from 'epubjs/src/navigation'
 import type { NavItem } from 'epubjs/types/navigation'
-import type { Note } from '../electron/model'
+import { selectedParts, epubSegment } from './selection'
+import { notesAt, type Note } from '../electron/model'
 import type { Props } from './Reader'
 import { plain, type Chapter, type Hit, type Location } from './pdf'
 import './epub.css'
@@ -207,112 +208,108 @@ function project(body: HTMLElement, notes: Note[], target: Location) {
   return { marks, top }
 }
 
-function scrollFraction(el:HTMLElement) {
-  const height = el.scrollHeight - el.clientHeight
-  // Windows 分数缩放下 scrollTop 可为小数，另外两个高度是整数。
-  return height > 0 ? Math.min(1,Math.max(0,el.scrollTop / height)) : 0
-}
-
 type ReaderProps = Omit<Props,'doc'> & { doc: EpubDocument; go?(to:Location):void }
-export function EpubReader(props: ReaderProps) {
-  return <EpubChapter key={props.target.page} {...props} />
+export function EpubReader(props:ReaderProps) {
+  // 从目标章节开始，滚到下一节时追加正文。已加载的文字留在同一选择范围内。
+  return <Flow key={props.target.page} {...props}/>
 }
 
-function EpubChapter({doc, target, notes, zoom, active, go, onZoom, onPosition, onPick, onSelect}: ReaderProps) {
-  const page = target.page
-  const scroller = useRef<HTMLDivElement>(null)
-  const body = useRef<HTMLDivElement>(null)
-  const offset = useRef(target.offset ?? 0)
-  const located = useRef<Location>(undefined)
-  const [ready,setReady] = useState(false)
-  const [error,setError] = useState('')
-  const [marks,setMarks] = useState<Mark[]>([])
-  const title = doc.chapters.findLast(c => c.page <= page)?.title
-
-  useEffect(() => {
-    let disposed = false
-    // 先同步当前章节，即使损坏的章节加载失败，工具栏仍可跳过它。
-    onPosition(page,offset.current)
-    doc.content(page).then(fragment => {
-      if (disposed) return
-      body.current!.replaceChildren(fragment)
-      setReady(true)
-    }).catch(error => {
-      if (!disposed) setError('章节加载失败 · ' + (error instanceof Error ? error.message : String(error)))
-    })
-    return () => { disposed = true }
-  }, [doc,page])
-
-  useLayoutEffect(() => {
-    if (!ready) return
-    const el = scroller.current!
-    function layout() {
-      const {marks,top} = project(body.current!, notes.filter(n => n.page === page), target)
-      setMarks(marks)
-      const height = el.scrollHeight - el.clientHeight
-      if (located.current !== target) {
-        located.current = target
-        const delta = body.current!.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
-        el.scrollTop = top === undefined ? height * (target.offset ?? 0) : Math.max(0, delta + top - 95)
-        offset.current = scrollFraction(el)
-        onPosition(page, offset.current)
-      } else el.scrollTop = height * offset.current
-    }
-    layout()
-    const observer = new ResizeObserver(layout)
-    observer.observe(body.current!)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [notes,page,target,ready,zoom])
-
-  useEffect(() => {
-    const el = scroller.current!
-    function wheel(e: WheelEvent) {
+function Flow({doc,target,notes,zoom,active,go,onZoom,onPosition,onPick,onSelect}:ReaderProps) {
+  const scroller=useRef<HTMLDivElement>(null)
+  const [end,setEnd]=useState(Math.min(doc.pages.length,target.page+1))
+  const [loaded,setLoaded]=useState(0)
+  const [marks,setMarks]=useState<Mark[]>([])
+  const located=useRef<Location>(undefined)
+  const position=useRef({page:target.page,offset:target.offset??0})
+  const sheets=()=>[...scroller.current!.querySelectorAll<HTMLElement>('.epub-sheet')]
+  function current() {
+    const el=scroller.current!
+    const top=el.getBoundingClientRect().top+32
+    const sheet=sheets().findLast(s=>s.getBoundingClientRect().top<=top) ?? sheets()[0]
+    if (!sheet) return
+    const page=Number(sheet.dataset.page)
+    const max=page===doc.pages.length ? sheet.offsetHeight-el.clientHeight+40 : sheet.offsetHeight+18
+    const offset=Math.min(1,Math.max(0,(top-12-sheet.getBoundingClientRect().top)/Math.max(1,max)))
+    position.current={page,offset}
+    onPosition(page,offset)
+    if (el.scrollHeight-el.scrollTop-el.clientHeight<el.clientHeight && end<doc.pages.length) setEnd(end+1)
+  }
+  useEffect(()=>{
+    const el=scroller.current!
+    function wheel(e:WheelEvent) {
       if (!e.ctrlKey) return
       e.preventDefault()
-      onZoom(zoom + (e.deltaY > 0 ? -0.1 : 0.1))
+      onZoom(zoom+(e.deltaY>0?-.1:.1))
     }
     el.addEventListener('wheel',wheel,{passive:false})
-    return () => el.removeEventListener('wheel',wheel)
-  }, [zoom,onZoom])
-
-  function selection() {
-    const sel = window.getSelection()
-    if (!sel?.rangeCount || sel.isCollapsed) return
-    const range = sel.getRangeAt(0)
-    const root = body.current!
-    if (!root.contains(range.commonAncestorContainer)) return
-    const before = document.createRange()
-    before.selectNodeContents(root)
-    before.setEnd(range.startContainer, range.startOffset)
-    const raw = range.toString(), quote = raw.trim()
-    const rect = range.getClientRects()[0]
-    if (!quote || !rect) return
-    const from = before.toString().length + raw.indexOf(quote), to = from + quote.length
-    onSelect({ page, anchor:[from,to], rects:[[from,0,to,0]], quote, x:rect.left+rect.width/2, y:rect.top })
-  }
-
-  return <div ref={scroller} className="epub-reader scroller" data-page={page} onMouseDown={() => onSelect()}
-    onScroll={e => {
-      if (!ready) return
-      const el = e.currentTarget
-      offset.current = scrollFraction(el)
-      onPosition(page,offset.current)
+    return ()=>el.removeEventListener('wheel',wheel)
+  },[zoom,onZoom])
+  useLayoutEffect(()=>{
+    const el=scroller.current!
+    const rows=sheets()
+    function layout() {
+      const all:Mark[]=[]
+      const dest=located.current===target ? position.current : target
+      for(const sheet of rows) {
+        const page=Number(sheet.dataset.page)
+        const body=sheet.querySelector<HTMLElement>('.epub-body')!
+        const base=body.getBoundingClientRect().top-el.getBoundingClientRect().top+el.scrollTop
+        const result=project(body,notesAt(notes,page),page===target.page?target:{page})
+        for (const m of result.marks) all.push({...m,top:m.top+base,left:m.left+body.getBoundingClientRect().left-el.getBoundingClientRect().left})
+        if(page===dest.page && sheet.dataset.ready) {
+          const max=page===doc.pages.length ? sheet.offsetHeight-el.clientHeight+40 : sheet.offsetHeight+18
+          const y=sheet.getBoundingClientRect().top-el.getBoundingClientRect().top+el.scrollTop-20
+          el.scrollTop=located.current!==target && result.top!==undefined ? base+result.top-95 :
+            y+Math.max(0,max)*(dest.offset??0)
+          located.current=target
+        }
+      }
+      setMarks(all)
+      if(located.current===target) current()
+    }
+    layout()
+    const observer=new ResizeObserver(layout)
+    for(const sheet of rows) observer.observe(sheet)
+    observer.observe(el)
+    return ()=>observer.disconnect()
+  },[loaded,notes,zoom,target,end])
+  return <div ref={scroller} className="epub-reader scroller" onMouseDown={()=>onSelect()}
+    onScroll={current} onMouseUp={()=>{
+      const result=selectedParts(scroller.current!,'.epub-body',epubSegment)
+      if(result) onSelect(result)
     }}>
-    <div className="epub-sheet">
-      <div className="epub-head"><span>{title}</span><small>{page} / {doc.pages.length}</small></div>
-      {!ready && <p className="hint">{error || '载入章节…'}</p>}
-      <div className="epub-content">
-        <div className="epub-body" ref={body} style={{fontSize:18*zoom}} onMouseUp={selection} />
-        {marks.map(({note,...style},i) => note
-          ? <div key={i} data-note={note.id} className={`mark ${note.kind} ${note.id===active?'active':''}`}
-              style={{...style,color:note.color}} title={note.body||note.quote} onClick={() => onPick(note.id)}/>
-          : <div key={i} className="match" style={style}/>)}
-      </div>
-      {go && <div className="epub-steps">
-        <button disabled={page===1} onClick={() => go({page:page-1})}><ChevronLeft/>上一章</button>
-        <button disabled={page===doc.pages.length} onClick={() => go({page:page+1})}>下一章<ChevronRight/></button>
-      </div>}
+    {doc.pages.slice(target.page-1,end).map(({pageNumber})=>
+      <ChapterBody key={pageNumber} doc={doc} page={pageNumber} zoom={zoom} go={go}
+        ready={()=>setLoaded(n=>n+1)}/>)}
+    {marks.map(({note,...style},i)=>note ?
+      <div key={i} data-note={note.id} className={`mark ${note.kind} ${note.id===active?'active':''}`}
+        style={{...style,color:note.color}} title={note.body||note.quote} onClick={()=>onPick(note.id)}/> :
+      <div key={i} className="match" style={style}/>)}
+  </div>
+}
+
+function ChapterBody({doc,page,zoom,go,ready}:Pick<ReaderProps,'doc'|'zoom'|'go'> & {page:number; ready():void}) {
+  const body=useRef<HTMLDivElement>(null)
+  const [status,setStatus]=useState('载入章节…')
+  useEffect(()=>{
+    let stopped=false
+    doc.content(page).then(fragment=>{
+      if(!stopped){body.current!.replaceChildren(fragment);setStatus('')}
+    }).catch(e=>{
+      if(!stopped) setStatus('章节加载失败 · '+String(e))
+    }).finally(()=>{if(!stopped) ready()})
+    return ()=>{stopped=true}
+  },[doc,page])
+  const title=doc.chapters.findLast(c=>c.page<=page)?.title
+  return <div className="epub-sheet" data-page={page} data-ready={status==='载入章节…'?undefined:'true'}>
+    <div className="epub-head"><span>{title}</span><small>{page} / {doc.pages.length}</small></div>
+    {status && <p className="hint">{status}</p>}
+    <div className="epub-content">
+      <div className="epub-body" ref={body} style={{fontSize:18*zoom}}/>
     </div>
+    {go && <div className="epub-steps">
+      <button disabled={page===1} onClick={()=>go({page:page-1})}><ChevronLeft/>上一章</button>
+      <button disabled={page===doc.pages.length} onClick={()=>go({page:page+1})}>下一章<ChevronRight/></button>
+    </div>}
   </div>
 }

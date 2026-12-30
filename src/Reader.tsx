@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { TextLayer, type PageViewport, type PDFPageProxy } from 'pdfjs-dist'
-import type { Note, Rect } from '../electron/model'
+import { selectedParts } from './selection'
+import { notesAt, type Segment, type Note, type Rect } from '../electron/model'
 import { type DocumentView, type Location, rangeForHit, rectangles } from './pdf'
 import { InkInput, InkMark, type Pen } from './Ink'
 
@@ -11,6 +12,7 @@ export interface SelectionInfo {
   x: number
   y: number
   image?: string
+  segments?: Segment[]
   anchor?: [number, number]
 }
 export interface Props {
@@ -94,21 +96,6 @@ function PdfPage({ page, top, scale, search, located, active, notes, drawing, pe
     if (r.left < area.left || r.right > area.right) scroller.scrollLeft += r.left - area.left - 60
   }, [search, located, layer, page, scale])
 
-  function selection() {
-    if (drawing || pen) return
-    const sel = window.getSelection()
-    if (!sel || sel.isCollapsed || !sel.rangeCount) return
-    const range = sel.getRangeAt(0)
-    if (!text.current?.contains(range.startContainer) || !text.current.contains(range.endContainer)) {
-      onError('请选择同一页内的文字')
-      return
-    }
-    const quote = sel.toString().trim()
-    const rects = rectangles(range, canvas.current!.getBoundingClientRect(), page, scale)
-    if (!quote || !rects.length) return
-    const last = range.getClientRects()[0]
-    onSelect({ page: number, quote, rects, x: last.left + last.width / 2, y: last.top })
-  }
   function point(e: PointerEvent) {
     const b = canvas.current!.getBoundingClientRect()
     return [Math.max(0, Math.min(b.width, e.clientX - b.left)), Math.max(0, Math.min(b.height, e.clientY - b.top))]
@@ -134,7 +121,7 @@ function PdfPage({ page, top, scale, search, located, active, notes, drawing, pe
       image: crop.toDataURL(), x: e.clientX, y: e.clientY })
   }
   return <div className="paper" data-page={number} style={{ top, width: view.width, height: view.height,
-    ['--total-scale-factor' as string]: view.scale * view.userUnit }} onMouseUp={selection}>
+    ['--total-scale-factor' as string]: view.scale * view.userUnit }}>
     <canvas ref={canvas} />
     <div ref={text} className="textLayer" />
     {notes.map(n => n.kind !== 'ink' && n.rects.map((rect, i) => <div key={n.id + i} data-note={n.id}
@@ -167,6 +154,7 @@ export function Reader(props: Props) {
   const { doc, zoom, target, onZoom, onPosition } = props
   const scale = zoom * 96 / 72
   const scroller = useRef<HTMLDivElement>(null)
+  const selecting = useRef(false)
   const [visible, setVisible] = useState([target.page - 1, target.page + 2])
   const pos = useRef({ page: target.page, offset: target.offset ?? 0 })
   const lastTarget = useRef<Location>(undefined)
@@ -192,7 +180,8 @@ export function Reader(props: Props) {
     const row = layout.items[start]
     pos.current = { page: start + 1, offset: Math.min(1, Math.max(0, (y - row.top) / row.view.height)) }
     onPosition(pos.current.page, pos.current.offset)
-    setVisible(old => old[0] === start - 1 && old[1] === end + 2 ? old : [start - 1, end + 2])
+    setVisible(old => selecting.current ? [Math.min(old[0],start-1),Math.max(old[1],end+2)] :
+      old[0] === start - 1 && old[1] === end + 2 ? old : [start - 1, end + 2])
   }
   useLayoutEffect(() => {
     const el = scroller.current!
@@ -220,11 +209,28 @@ export function Reader(props: Props) {
     el.addEventListener('wheel', zoomWheel, { passive: false })
     return () => el.removeEventListener('wheel', zoomWheel)
   }, [zoom, onZoom])
-  return <div ref={scroller} className="scroller" onScroll={update} onMouseDown={() => props.onSelect()}>
+  useEffect(()=>{
+    const done = ()=>{selecting.current=false}
+    window.addEventListener('mouseup',done)
+    window.addEventListener('blur',done)
+    return ()=>{window.removeEventListener('mouseup',done);window.removeEventListener('blur',done)}
+  },[])
+  function selection() {
+    if (props.drawing || props.pen) return
+    const info = selectedParts(scroller.current!,'.textLayer',(layer,part,page)=>{
+      const bounds=layer.parentElement!.querySelector('canvas')!.getBoundingClientRect()
+      return {page,rects:rectangles(part,bounds,doc.pages[page-1],scale)}
+    })
+    if (info) props.onSelect(info)
+  }
+  return <div ref={scroller} className="scroller" onScroll={update} onMouseUp={selection} onMouseDown={e=>{
+    props.onSelect()
+    selecting.current = !!(e.target as Element).closest('.textLayer')
+  }}>
     <div className="sheets" style={{ height: layout.height, minHeight: `calc(100% + ${layout.last}px)`, minWidth: layout.width }}>
       {layout.items.slice(Math.max(visible[0], 0), visible[1] + 1).map(({ page, top }) =>
         <PdfPage key={page.pageNumber + '-' + scale} {...props} page={page} top={top} scale={scale}
-          notes={props.notes.filter(n => n.page === page.pageNumber)}
+          notes={notesAt(props.notes,page.pageNumber)}
           located={located} search={target.hit && target.page === page.pageNumber ? target : undefined} />)}
     </div>
   </div>

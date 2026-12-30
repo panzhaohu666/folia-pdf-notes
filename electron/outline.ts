@@ -1,4 +1,4 @@
-import { labels, ordered, type Book, type Note } from './model'
+import { pageRange, labels, ordered, type Book, type Note } from './model'
 
 export interface Chapter { title: string; page: number; depth: number }
 export interface Branch {
@@ -47,7 +47,7 @@ function opmlNode(branch: Branch): string {
   const tag = `<outline text="${attr(branch.title)}"`
   const n = branch.note
   if (n) {
-    const details = [labels[n.kind], n.quote, n.body].filter(Boolean).join('\n')
+    const details = [n.segments && pageRange(n), labels[n.kind], n.quote, n.body].filter(Boolean).join('\n')
     return `${tag} _note="${attr(details)}" color="${n.color}"/>`
   }
   return `${tag}>\n${branch.children.map(opmlNode).join('\n')}\n</outline>`
@@ -58,7 +58,7 @@ function htmlNode(branch: Branch): string {
   if (n) {
     const image = n.image ? `<img src="${escape(n.image)}" alt="${escape(labels[n.kind])}">` : ''
     return `<article style="border-color:${n.color}">
-<small>${labels[n.kind]} · ${escape(n.updatedAt.slice(0,10))}</small>
+<small>${n.segments ? pageRange(n)+' · ' : ''}${labels[n.kind]} · ${escape(n.updatedAt.slice(0,10))}</small>
 <blockquote>${escape(n.quote)}</blockquote>${image}
 ${n.body ? `<p>${escape(n.body)}</p>` : ''}</article>`
   }

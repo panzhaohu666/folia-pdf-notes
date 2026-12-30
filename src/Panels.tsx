@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { EpubDocument } from './Epub'
 import MarkdownIt from 'markdown-it'
 import { ScanText, Bookmark, BookOpen, ChevronRight, FileText, ListTree, MessageSquareText, Search, X, Pencil, Trash2 } from 'lucide-react'
-import { colors, labels, ordered, type Book, type Color, type Note, type OcrConfig } from '../electron/model'
+import { pageRange, colors, labels, ordered, type Book, type Color, type Note, type OcrConfig } from '../electron/model'
 import { findHits, plain, type Chapter, type DocumentView, type Hit, type Location } from './pdf'
 
 const markdown = new MarkdownIt({ html: false, breaks: true, linkify: false }).disable(['link', 'image', 'autolink'])
@@ -173,7 +173,7 @@ export function Notes({book,chapters,active,jump,edit,remove,recolor}: NoteProps
         {notes.map(n => <article key={n.id} className={`${outline ? 'compact' : 'card'} ${active === n.id ? 'selected' : ''}`}>
           <div className="note-body" tabIndex={0} role="button" onClick={() => jump(n)}
             onKeyDown={e => e.key === 'Enter' && jump(n)}>
-            {!outline && <div className="meta"><i style={{background:n.color}}/>{labels[n.kind]}
+            {!outline && <div className="meta"><i style={{background:n.color}}/>{labels[n.kind]}{n.segments && ' · '+pageRange(n)}
               <time>{new Date(n.updatedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time></div>}
             {outline ? <div className="compact-line"><i style={{background:n.color}}/><span>{n.body || n.quote}</span><small>{n.page}</small></div> :
               <>
@@ -223,7 +223,7 @@ export function Editor({note,save,close,ocr,settings}: {
     e.stopPropagation()
     if (e.key === 'Enter' && e.ctrlKey) {e.preventDefault(); submit()}
   }}>
-      <header><strong>{note.kind === 'ink' ? '手写笔迹' : note.image ? '图表摘录' : '文字批注'}</strong><small>第 {note.page} 页</small><button title="关闭" onClick={close}><X/></button></header>
+      <header><strong>{note.kind === 'ink' ? '手写笔迹' : note.image ? '图表摘录' : '文字批注'}</strong><small>第 {pageRange(note)} 页</small><button title="关闭" onClick={close}><X/></button></header>
       {note.image ? <img src={note.image} alt={labels[note.kind]}/> : <blockquote style={{borderColor:color}}>{note.quote}</blockquote>}
       {note.kind==='box' && <div className="ocr-row">
         <button disabled={recognizing} onClick={ocr.mode==='off' ? settings : recognize}>
