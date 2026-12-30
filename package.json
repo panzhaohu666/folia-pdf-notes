@@ -6,6 +6,7 @@
   "description": "页笺 · 离线 PDF 阅读与批注",
   "author": "Folia contributors",
   "license": "MIT",
+  "repository": "github:panzhaohu666/folia-pdf-notes",
   "main": "desktop/main.js",
   "scripts": {
     "dev": "npm run prepare:app && node scripts/dev.mjs",
@@ -14,10 +15,13 @@
     "test": "tsc -p tsconfig.main.json && node --test --test-isolation=none tests/*.test.cjs",
     "test:ui": "node tests/reader.mjs",
     "compile": "npm run prepare:app && tsc --noEmit && vite build",
-    "build": "npm run compile && electron-builder --win nsis --x64"
+    "build": "npm run compile && electron-builder --win nsis --x64 --publish never"
   },
   "build": {
     "appId": "org.folia.pdfnotes",
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "publish": null,
     "artifactName": "Folia-Setup-${version}.${ext}",
     "directories": {
       "output": "release"

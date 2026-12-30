@@ -43,7 +43,7 @@ export interface Bridge {
   importFile(): Promise<{count: number, book?: Book} | null>
 }
 export function newBook(id: string, name: string): Book {
-  return { version: 1, id, name, page: 1, offset: 0, zoom: 1.25, bookmarks: [], notes: [] }
+  return { version: 1, id, name, page: 1, offset: 0, zoom: 1, bookmarks: [], notes: [] }
 }
 
 const pageNumber = (n: number) => Number.isSafeInteger(n) && n > 0

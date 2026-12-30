@@ -1,0 +1,205 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import MarkdownIt from 'markdown-it'
+import { Bookmark, BookOpen, ChevronRight, FileText, ListTree, MessageSquareText, Search, X, Pencil, Trash2 } from 'lucide-react'
+import { colors, labels, ordered, type Book, type Color, type Note } from '../electron/model'
+import { findHits, plain, type Chapter, type DocumentView, type Hit, type Location } from './pdf'
+
+const markdown = new MarkdownIt({ html: false, breaks: true, linkify: false }).disable(['link', 'image', 'autolink'])
+function Markdown({ body }: { body: string }) {
+  return <div className="markdown" dangerouslySetInnerHTML={{ __html: markdown.render(body) }} />
+}
+export function Palette({ color, choose }: { color: Color, choose(c: Color): void }) {
+  return <div className="palette">{colors.map((c,i) => <button title={['金黄','薄荷绿','天蓝','薰衣草紫','珊瑚红'][i]}
+    aria-pressed={color === c} key={c} style={{ background: c }} onClick={() => choose(c)} />)}</div>
+}
+export type Tab = 'toc' | 'bookmarks' | 'search'
+interface NavigationProps {
+  tab: Tab
+  change(tab: Tab): void
+  doc: DocumentView
+  book: Book
+  go(to: Location): void
+  bookmark(page: number): void
+}
+export function Navigation({tab, change, doc, book, go, bookmark}: NavigationProps) {
+  const [query, setQuery] = useState('')
+  const [hits, setHits] = useState<Hit[]>([])
+  const [progress, setProgress] = useState(0)
+  const [limit, setLimit] = useState(100)
+  const [failed, setFailed] = useState(0)
+  const [selected, setSelected] = useState<Hit>()
+  const cache = useRef(new Map<number, string>())
+  const [folded, setFolded] = useState(new Set<number>())
+  const current = doc.chapters.findLastIndex(c => c.page <= book.page)
+  useEffect(() => {
+    const term = plain(query)
+    setLimit(100)
+    setFailed(0)
+    setProgress(0)
+    setHits([])
+    setSelected(undefined)
+    if (!term) return
+    let cancel = false
+    const timer = setTimeout(async () => {
+      const found: Hit[] = []
+      for (const page of doc.pages) {
+        if (cancel) return
+        const n = page.pageNumber
+        let text = cache.current.get(n)
+        if (text === undefined) {
+          try {
+            const data = await page.getTextContent()
+            text = plain(data.items.map(i => 'str' in i ? i.str : '').join(''))
+            cache.current.set(n, text)
+          } catch (e) {
+            if (cancel) return
+            console.warn('无法搜索页面', n, e)
+            setFailed(v => v + 1)
+          }
+        }
+        if (cancel) return
+        if (text) found.push(...findHits(text, term, n))
+        if (n % 12 === 0 || n === doc.pages.length || n === 1) {
+          setHits(found.slice())
+          setProgress(n)
+          await new Promise(r => setTimeout(r, 0))
+        }
+      }
+    }, 260)
+    return () => { cancel = true; clearTimeout(timer) }
+  }, [query, doc])
+  const jump = (hit: Hit) => { setSelected(hit); go({page:hit.page, hit}) }
+  return <aside className="navigation">
+    <div className="tabs">
+      <button className={tab === 'toc' ? 'on' : ''} onClick={() => change('toc')}><BookOpen/>目录</button>
+      <button className={tab === 'bookmarks' ? 'on' : ''} onClick={() => change('bookmarks')}><Bookmark/>书签</button>
+      <button className={tab === 'search' ? 'on' : ''} onClick={() => change('search')}><Search/>搜索</button>
+    </div>
+    <div className="nav-list" key={tab}>
+      {tab === 'toc' && (doc.chapters.length ? doc.chapters.map((c,i,list) => {
+        for (let j = i - 1, depth = c.depth; j >= 0 && depth; j--) {
+          if (list[j].depth >= depth) continue
+          if (folded.has(j)) return null
+          depth = list[j].depth
+        }
+        const parent = list[i+1]?.depth > c.depth
+        return <div key={i} className={`row ${i === current ? 'current' : ''} ${!c.depth ? 'head' : ''}`}
+          style={{paddingLeft: 6 + Math.min(5,c.depth) * 15}}>
+          {parent ? <button title="展开或折叠" className={folded.has(i) ? '' : 'expanded'} onClick={() => {
+            const set = new Set(folded)
+            if (set.has(i)) set.delete(i)
+            else set.add(i)
+            setFolded(set)
+          }}><ChevronRight/></button> : <span className="space"/>}
+          <button title={c.title} className="entry" onClick={() => go({page:c.page})}><span>{c.title}</span><small>{c.page}</small></button>
+        </div>
+      }) : <p className="hint">此文档没有内置目录。<br/>可使用书签标记重要页面。</p>)}
+      {tab === 'bookmarks' && (book.bookmarks.length ? book.bookmarks.map(page =>
+        <div key={page} className={`row ${page === book.page ? 'current' : ''}`}>
+          <button className="entry" onClick={() => go({page})}><Bookmark fill="currentColor"/>第 {page} 页</button>
+          <button title="移除书签" onClick={() => bookmark(page)}><X/></button>
+        </div>) : <p className="hint">点击工具栏的书签图标<br/>收藏当前页。</p>)}
+      {tab === 'search' && <>
+        <label className="search-box"><Search/><input id="search" autoFocus placeholder="在文档中搜索" value={query}
+          onChange={e => setQuery(e.target.value)} onKeyDown={e => {
+            if (e.key === 'Enter' && hits.length) jump(hits[(hits.indexOf(selected!) + 1) % hits.length])
+          }}/>{query && <button title="清除" onClick={() => setQuery('')}><X/></button>}</label>
+        {query && <p className="result-count">{hits.length} 处匹配 {progress < doc.pages.length && `· 已搜索 ${progress} 页`}
+          {failed > 0 && ` · ${failed} 页读取失败`}</p>}
+        {hits.slice(0,limit).map((h,i) => <button key={i} className={`result ${h === selected ? 'current' : ''}`}
+          onClick={() => jump(h)}><small>第 {h.page} 页</small>
+          <span>{h.snippet.split(h.query).map((part,k) => <span key={k}>{!!k && <mark>{h.query}</mark>}{part}</span>)}</span>
+        </button>)}
+        {hits.length > limit && <button onClick={() => setLimit(limit + 100)}>显示更多</button>}
+      </>}
+    </div>
+  </aside>
+}
+
+interface NoteProps {
+  book: Book
+  chapters: Chapter[]
+  active?: string
+  jump(n: Note): void
+  edit(n: Note): void
+  remove(id: string): void
+  recolor(id: string, c: Color): void
+}
+export function Notes({book,chapters,active,jump,edit,remove,recolor}: NoteProps) {
+  const [outline, setOutline] = useState(false)
+  const [byChapter, setByChapter] = useState(false)
+  const groups = useMemo(() => {
+    const map = new Map<string, Note[]>()
+    for (const n of ordered(book.notes)) {
+      const chapter = chapters.findLast(c => c.page <= n.page && c.depth === 0)
+      const title = outline && byChapter && chapter ? chapter.title : `第 ${n.page} 页`
+      if (!map.has(title)) map.set(title, [])
+      map.get(title)!.push(n)
+    }
+    return [...map.entries()]
+  }, [book.notes, byChapter, outline, chapters])
+  useEffect(() => {
+    const card = document.querySelector('.note-list .selected')
+    if (card) {
+      const parent = card.closest('details')
+      if (parent) parent.open = true
+      card.scrollIntoView({ block: 'nearest' })
+    }
+  }, [active, outline])
+  return <aside className="notes">
+    <div className="tabs">
+      <button className={!outline ? 'on' : ''} onClick={() => setOutline(false)}><MessageSquareText/>批注 <b>{book.notes.length}</b></button>
+      <button className={outline ? 'on' : ''} onClick={() => setOutline(true)}><ListTree/>大纲</button>
+    </div>
+    {outline && <div className="grouping">分组方式
+      <select value={byChapter ? 'chapter' : 'page'} onChange={e => setByChapter(e.target.value === 'chapter')}>
+        <option value="page">按页码</option><option value="chapter" disabled={!chapters.length}>按章节</option>
+      </select>
+    </div>}
+    <div className="note-list">
+      {!groups.length && <div className="hint"><FileText size={30}/><strong>还没有批注</strong>选中文字后添加标记，<br/>或框选图片和表格。</div>}
+      {groups.map(([title,notes]) => <details open key={title}>
+        <summary><ChevronRight/>{title}<small>{notes.length}</small></summary>
+        {notes.map(n => <article key={n.id} className={`${outline ? 'compact' : 'card'} ${active === n.id ? 'selected' : ''}`}>
+          <div className="note-body" tabIndex={0} role="button" onClick={() => jump(n)}
+            onKeyDown={e => e.key === 'Enter' && jump(n)}>
+            {!outline && <div className="meta"><i style={{background:n.color}}/>{labels[n.kind]}
+              <time>{new Date(n.updatedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time></div>}
+            {outline ? <div className="compact-line"><i style={{background:n.color}}/><span>{n.body || n.quote}</span><small>{n.page}</small></div> :
+              <>
+                {n.image ? <img src={n.image} alt="图表摘录"/> : <blockquote style={{ borderColor:n.color }}>{n.quote}</blockquote>}
+                {n.body && <Markdown body={n.body}/>}
+              </>}
+          </div>
+          {active === n.id && <div className="card-tools">
+            <Palette color={n.color} choose={c => recolor(n.id,c)}/>
+            <button title="编辑批注" onClick={() => edit(n)}><Pencil/></button>
+            <button title="删除批注" onClick={() => remove(n.id)}><Trash2/></button>
+          </div>}
+        </article>)}
+      </details>)}
+    </div>
+  </aside>
+}
+
+export function Editor({note,save,close}: {note:Note,save(n:Note):void,close():void}) {
+  const [body,setBody] = useState(note.body)
+  const [color,setColor] = useState(note.color)
+  const [preview,setPreview] = useState(false)
+  const submit = () => save({...note,body,color,updatedAt:new Date().toISOString()})
+  return <div className="modal" onKeyDown={e => {
+    if (e.key === 'Enter' && e.ctrlKey) submit()
+    if (e.key === 'Escape') close()
+  }}>
+    <section role="dialog" aria-label="编辑批注" className="editor">
+      <header><strong>{note.image ? '图表摘录' : '文字批注'}</strong><small>第 {note.page} 页</small><button title="关闭" onClick={close}><X/></button></header>
+      {note.image ? <img src={note.image} alt="图表摘录"/> : <blockquote style={{borderColor:color}}>{note.quote}</blockquote>}
+      <div className="edit-tabs"><button className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>编辑</button>
+        <button className={preview ? 'on' : ''} onClick={() => setPreview(true)}>预览</button><small>Markdown</small></div>
+      {preview ? <div className="preview"><Markdown body={body}/></div> :
+        <textarea autoFocus value={body} onChange={e => setBody(e.target.value)} placeholder="记录你的想法…"/>}
+      <footer><Palette color={color} choose={setColor}/><button onClick={close}>取消</button>
+        <button className="primary" onClick={submit}>保存批注</button></footer>
+    </section>
+  </div>
+}
