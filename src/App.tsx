@@ -118,13 +118,11 @@ export default function App() {
       const result = file ? await bridge.dropped(file) : await bridge.open(mode)
       if (!result) return
       const next = await loadPdf(result.data)
-      const b = result.book
-      if (b.page > next.pages.length || b.notes.some(n => n.page > next.pages.length) ||
-        b.bookmarks.some(p => p > next.pages.length)) {
+      const repaired = await bridge.activate(result.book.id, next.pages.length).catch(async error => {
         await next.pdf.loadingTask.destroy()
-        throw new Error('备份中的页码与文档不符')
-      }
-      await bridge.activate(b.id)
+        throw error
+      })
+      const b = repaired ?? result.book
       const prev = lastDoc.current
       lastDoc.current = next
       history.current = []
@@ -138,7 +136,8 @@ export default function App() {
       update(b)
       document.title = b.name + '  ·  页笺 Folia'
       if (prev) void prev.pdf.loadingTask.destroy()
-      if (result.recovered) say('笔记已从备份恢复，损坏文件已另存')
+      if (repaired) say('发现越界页码，已保留原始笔记副本并恢复有效内容')
+      else if (result.recovered) say('笔记已从备份恢复，损坏文件已另存')
     } catch (e) { say(errorText(e)) }
     finally { setBusy(false) }
   }
@@ -312,9 +311,13 @@ export default function App() {
         <button title="撤销 (Ctrl+Z)" disabled={!undoCount} onClick={undo}><Undo2/></button>
         <button title="批注栏" className={right?'on':''} onClick={() => setRight(!right)}><PanelRight/></button>
       </div>
-      <div className="workspace">
-        {left && <Navigation key={book.id} tab={tab} change={setTab} doc={doc} book={book} go={go} bookmark={bookmark}/>}
-        <Reader key={book.id} doc={doc} zoom={book.zoom} target={target} notes={book.notes} active={active}
+      <div className="workspace" key={book.id}>
+        {left && <Navigation tab={tab} change={setTab} doc={doc} book={book} go={go} bookmark={bookmark}
+          clearMatch={() => {
+            const position = latest.current
+            if (target.hit && position) setTarget({page:position.page,offset:position.offset})
+          }}/>}
+        <Reader doc={doc} zoom={book.zoom} target={target} notes={book.notes} active={active}
           drawing={drawing} onPosition={position} onZoom={zoom} onSelect={select} onPick={pick} onError={say}/>
         {right && <Notes book={book} chapters={doc.chapters} active={active}
           jump={n => {go({page:n.page,rect:n.rects[0]});pick(n.id)}} edit={setEditing} remove={remove}

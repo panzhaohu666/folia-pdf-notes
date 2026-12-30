@@ -16,13 +16,18 @@ export type Tab = 'toc' | 'bookmarks' | 'search'
 interface NavigationProps {
   tab: Tab
   change(tab: Tab): void
+  clearMatch(): void
   doc: DocumentView
   book: Book
   go(to: Location): void
   bookmark(page: number): void
 }
-export function Navigation({tab, change, doc, book, go, bookmark}: NavigationProps) {
+export function Navigation({tab, change, clearMatch, doc, book, go, bookmark}: NavigationProps) {
   const [query, setQuery] = useState('')
+  function updateQuery(value: string) {
+    clearMatch()
+    setQuery(value)
+  }
   const [hits, setHits] = useState<Hit[]>([])
   const [progress, setProgress] = useState(0)
   const [limit, setLimit] = useState(100)
@@ -101,9 +106,9 @@ export function Navigation({tab, change, doc, book, go, bookmark}: NavigationPro
         </div>) : <p className="hint">点击工具栏的书签图标<br/>收藏当前页。</p>)}
       {tab === 'search' && <>
         <label className="search-box"><Search/><input id="search" autoFocus placeholder="在文档中搜索" value={query}
-          onChange={e => setQuery(e.target.value)} onKeyDown={e => {
+          onChange={e => updateQuery(e.target.value)} onKeyDown={e => {
             if (e.key === 'Enter' && hits.length) jump(hits[(hits.indexOf(selected!) + 1) % hits.length])
-          }}/>{query && <button title="清除" onClick={() => setQuery('')}><X/></button>}</label>
+          }}/>{query && <button title="清除" onClick={() => updateQuery('')}><X/></button>}</label>
         {query && <p className="result-count">{hits.length} 处匹配 {progress < doc.pages.length && `· 已搜索 ${progress} 页`}
           {failed > 0 && ` · ${failed} 页读取失败`}</p>}
         {hits.slice(0,limit).map((h,i) => <button key={i} className={`result ${h === selected ? 'current' : ''}`}

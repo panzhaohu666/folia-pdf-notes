@@ -8,6 +8,10 @@ export function atomicWrite(path: string, data: string) {
 }
 const suffix = '.pdfnotes.json'
 
+function exceedsPageCount(book: Book, total: number) {
+  return book.page > total || book.bookmarks.some(p => p > total) || book.notes.some(n => n.page > total)
+}
+
 export class Library {
   constructor(private root: string) {
     mkdirSync(root, { recursive: true })
@@ -54,11 +58,31 @@ export class Library {
     return JSON.stringify({ version: 1, books }, null, 2)
   }
 
-  restore(raw: string) {
+  // 迁移时原 PDF 可能尚未打开。取得真实页数后，先留存未修改的数据，再恢复有效内容。
+  checkPages(book: Book, total: number): Book | undefined {
+    validate(book)
+    if (!Number.isSafeInteger(total) || total < 1) throw new Error('文档页数无效')
+    if (!exceedsPageCount(book, total)) return
+    const original = join(this.root, book.id + suffix)
+    writeFileSync(original + '.damaged-' + Date.now(), readFileSync(original), {flag:'wx', flush:true})
+    const repaired = {
+      ...book, ...(book.page > total ? {page:1,offset:0} : {}),
+      bookmarks: book.bookmarks.filter(p => p <= total),
+      notes: book.notes.filter(n => n.page <= total)
+    }
+    this.save(repaired)
+    return repaired
+  }
+
+  restore(raw: string, pageCounts: ReadonlyMap<string, number> = new Map()) {
     const data = JSON.parse(raw)
     if (data?.version !== 1 || !Array.isArray(data.books)) throw new Error('请使用页笺导出的 JSON 备份')
     const books: Book[] = data.books.map((b: Book) => validate(b))
     if (new Set(books.map(b => b.id)).size !== books.length) throw new Error('备份中有重复的文档')
+    for (const book of books) {
+      const total = pageCounts.get(book.id)
+      if (total && exceedsPageCount(book, total)) throw new Error('备份中的页码与文档不符，未导入任何笔记')
+    }
     const merged = books.map(incoming => {
       const local = this.load(incoming.id, incoming.name).book
       const notes = new Map(local.notes.map(n => [n.id, n]))

@@ -36,7 +36,7 @@ export interface Bridge {
   setTheme(value: Theme): Promise<void>
   open(mode: 'choose' | 'last'): Promise<Opened | null>
   dropped(file: File): Promise<Opened>
-  activate(id: string): Promise<void>
+  activate(id: string, total: number): Promise<Book | undefined>
   save(book: Book): Promise<void>
   saveOnExit(book: Book): boolean
   exportFile(format: Format): Promise<boolean>

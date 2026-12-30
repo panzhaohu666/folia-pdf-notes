@@ -29,7 +29,8 @@ function remember() { atomicWrite(settings, JSON.stringify(prefs)) }
 
 let window: BrowserWindow
 let current = ''
-let pending: { path: string, id: string } | undefined
+const pageCounts = new Map<string, number>()
+let pending: { path: string, book: Book } | undefined
 
 function handleFiles() {
   ipcMain.handle('theme', (_, value) => {
@@ -54,15 +55,18 @@ function handleFiles() {
     const id = createHash('sha256').update(bytes).digest('hex')
     const name = basename(path)
     const { book, recovered } = library.load(id, name)
-    pending = { path, id }
-    return { book: { ...book, name }, recovered, data: new Uint8Array(bytes) }
+    pending = { path, book: { ...book, name } }
+    return { book: pending.book, recovered, data: new Uint8Array(bytes) }
   })
-  ipcMain.handle('activate', (_, id) => {
-    if (!pending || pending.id !== id) throw new Error('请重新打开文档')
+  ipcMain.handle('activate', (_, id, total: number) => {
+    if (!pending || pending.book.id !== id) throw new Error('请重新打开文档')
+    const repaired = library.checkPages(pending.book, total)
+    pageCounts.set(id, total)
     prefs.last = pending.path
     remember()
     current = id
     pending = undefined
+    return repaired
   })
   function save(book: Book) {
     if (!current) throw new Error('尚未打开文档')
@@ -92,7 +96,7 @@ function handleFiles() {
       properties: ['openFile'], filters: [{ name: '页笺备份', extensions: ['json'] }]
     })
     if (result.canceled) return null
-    const count = library.restore(await readFile(result.filePaths[0], 'utf8'))
+    const count = library.restore(await readFile(result.filePaths[0], 'utf8'), pageCounts)
     return { count, book: current ? library.load(current, basename(prefs.last!)).book : undefined }
   })
 }

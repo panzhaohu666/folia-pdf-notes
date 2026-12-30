@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { TextLayer, type PageViewport, type PDFPageProxy } from 'pdfjs-dist'
 import type { Note, Rect } from '../electron/model'
-import { type DocumentView, type Hit, type Location, rangeForHit, rectangles } from './pdf'
+import { type DocumentView, type Location, rangeForHit, rectangles } from './pdf'
 
 export interface SelectionInfo {
   page: number
@@ -28,7 +28,8 @@ type PdfProps = Pick<Props, 'active' | 'notes' | 'drawing' | 'onSelect' | 'onPic
   page: PDFPageProxy
   top: number
   scale: number
-  hit?: Hit
+  search?: Location
+  located: RefObject<Location | undefined>
 }
 
 function viewportBox(view: PageViewport, [x,y,a,b]: Rect) {
@@ -40,7 +41,7 @@ function box(rect: number[]) {
   return { left: Math.min(a,c), top: Math.min(b,d), width: Math.abs(c-a), height: Math.abs(d-b) }
 }
 
-function PdfPage({ page, top, scale, hit, active, notes, drawing, onSelect, onPick, onError }: PdfProps) {
+function PdfPage({ page, top, scale, search, located, active, notes, drawing, onSelect, onPick, onError }: PdfProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLDivElement>(null)
   const view = useMemo(() => page.getViewport({ scale }), [page, scale])
@@ -75,16 +76,19 @@ function PdfPage({ page, top, scale, hit, active, notes, drawing, onSelect, onPi
   }, [page, view])
 
   useEffect(() => {
-    if (!hit || !layer) { setMatches([]); return }
-    const range = rangeForHit(layer.textDivs, hit)
-    if (!range) return
+    if (!search?.hit || !layer) { setMatches([]); return }
+    const range = rangeForHit(layer.textDivs, search.hit)
+    if (!range) { setMatches([]); return }
+    setMatches(rectangles(range, canvas.current!.getBoundingClientRect(), page, scale))
+    // 每次点击只滚动一次。缩放或滚回这一页时只恢复标记。
+    if (located.current === search) return
+    located.current = search
     const r = range.getBoundingClientRect()
     const scroller = canvas.current!.closest('.scroller')!
     const area = scroller.getBoundingClientRect()
     scroller.scrollTop += r.top - area.top - Math.min(130, area.height / 4)
     if (r.left < area.left || r.right > area.right) scroller.scrollLeft += r.left - area.left - 60
-    setMatches(rectangles(range, canvas.current!.getBoundingClientRect(), page, scale))
-  }, [hit, layer, page, scale])
+  }, [search, located, layer, page, scale])
 
   function selection() {
     if (drawing) return
@@ -156,6 +160,7 @@ export function Reader(props: Props) {
   const [visible, setVisible] = useState([target.page - 1, target.page + 2])
   const pos = useRef({ page: target.page, offset: target.offset ?? 0 })
   const lastTarget = useRef<Location>(undefined)
+  const located = useRef<Location>(undefined)
   const layout = useMemo(() => {
     let height = 22, width = 0
     const items = doc.pages.map(page => {
@@ -210,7 +215,7 @@ export function Reader(props: Props) {
       {layout.items.slice(Math.max(visible[0], 0), visible[1] + 1).map(({ page, top }) =>
         <PdfPage key={page.pageNumber + '-' + scale} {...props} page={page} top={top} scale={scale}
           notes={props.notes.filter(n => n.page === page.pageNumber)}
-          hit={target.page === page.pageNumber ? target.hit : undefined} />)}
+          located={located} search={target.hit && target.page === page.pageNumber ? target : undefined} />)}
     </div>
   </div>
 }
