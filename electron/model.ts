@@ -56,7 +56,7 @@ export interface ShelfItem {
 export type Layouts = Record<string,Record<string,{x:number;y:number}>>
 export interface MergeResult { count: number; books: Book[]; layouts?:Layouts }
 export interface DavConfig { url:string; username:string; password:string }
-export interface OcrConfig { mode:'off'|'windows'|'api'; url:string; key:string }
+export interface OcrConfig { mode:'off'|'windows'|'api'; url:string; key:string; language?:string }
 export interface Opened { book: Book; data: Uint8Array; recovered: boolean }
 export interface Bridge {
   theme(): Promise<Theme>
@@ -75,6 +75,7 @@ export interface Bridge {
   sync(config:DavConfig): Promise<MergeResult>
   checkDav(config:DavConfig):Promise<void>
   lastSync():Promise<string|undefined>
+  languages():Promise<string[]>
   recognize(config:OcrConfig,image:string): Promise<string>
 }
 export function newBook(id: string, name: string): Book {

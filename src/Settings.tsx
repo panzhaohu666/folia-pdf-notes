@@ -16,6 +16,16 @@ export function Settings({ocr,setOcr,dav,setDav,sync,close}:Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [busy,setBusy] = useState(false)
   const [status,setStatus] = useState('')
+  const [languages,setLanguages]=useState<string[]>()
+  const [error,setError]=useState('')
+  useLayoutEffect(()=>{
+    if (ocr.mode!=='windows') return
+    let active=true
+    setError('')
+    window.folia.languages().then(list=>{if(active)setLanguages(list)})
+      .catch(e=>{if(active)setError(e.message)})
+    return ()=>{active=false}
+  },[ocr.mode])
   const [lastSync,setLastSync]=useState<string>()
   useLayoutEffect(()=>{
     void window.folia.lastSync().then(setLastSync)
@@ -53,6 +63,15 @@ export function Settings({ocr,setOcr,dav,setDav,sync,close}:Props) {
           <option value="api">自定义 OCR 接口</option>
         </select>
       </div>
+      {ocr.mode==='windows' && <>
+        <label>识别语言<select aria-label="识别语言" value={ocr.language??''}
+          onChange={e=>setOcr({...ocr,language:e.target.value})}>
+          <option value="">自动（优先中文）</option>
+          {languages?.map(tag=><option key={tag} value={tag}>{new Intl.DisplayNames('zh-CN',{type:'language'}).of(tag)} · {tag}</option>)}
+        </select></label>
+        {error?<p role="alert">{error}</p>:!languages?<p>正在读取本机语言包…</p>:
+          !languages.some(tag=>/^zh(-|$)/i.test(tag))&&<p role="alert">未安装中文 OCR。请在 Windows 设置 → 时间和语言 → 语言和区域 → 中文语言选项中安装文字识别。</p>}
+      </>}
       {ocr.mode==='api' ? <>
         <p>使用兼容 OCR.Space 的接口。在批注窗口点击「发送选区识别」时，仅发送框选图片和识别参数。请确认服务商可信。</p>
         <label>识别地址<input type="url" value={ocr.url} placeholder="https://…/parse/image"

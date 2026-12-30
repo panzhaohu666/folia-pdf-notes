@@ -18,6 +18,7 @@ const api: Bridge = {
   sync: config => ipcRenderer.invoke('sync',config),
   checkDav:config=>ipcRenderer.invoke('check-dav',config),
   lastSync:()=>ipcRenderer.invoke('last-sync'),
+  languages:()=>ipcRenderer.invoke('languages'),
   recognize: (config,image) => ipcRenderer.invoke('recognize',config,image),
 }
 contextBridge.exposeInMainWorld('folia', api)
