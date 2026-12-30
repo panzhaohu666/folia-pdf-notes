@@ -190,6 +190,9 @@ blockquote { padding:1px 0 1px 10px; border-left:3px solid var(--line); margin:1
 .veil { position:fixed; z-index:20; inset:0; display:grid; place-items:center }
 .editor { padding:20px; width:480px; max-height:92vh; overflow:auto; color:var(--fg) }
 .editor::backdrop { background:#12272650 }
+.password { width:420px }
+.password input { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--light) }
+.password p { color:var(--soft) }
 .editor header { gap:12px; font-size:17px }
 .editor blockquote { max-height:100px; overflow:auto; user-select:text }
 .edit-tabs { gap:6px; margin:12px 0 6px }

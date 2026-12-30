@@ -1,4 +1,4 @@
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFPageProxy } from 'pdfjs-dist'
+import { PasswordResponses, getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFPageProxy } from 'pdfjs-dist'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { Rect } from '../electron/model'
 
@@ -8,12 +8,17 @@ export interface DocumentView { kind: 'pdf'; pdf: PDFDocumentProxy; pages: PDFPa
 export interface Hit { page: number; query: string; index: number; snippet: string }
 export interface Location { page: number; offset?: number; rect?: Rect; hit?: Hit; anchor?: [number, number] }
 
-export async function loadPdf(data: Uint8Array): Promise<DocumentView> {
+export async function loadPdf(data: Uint8Array, ask:(wrong:boolean)=>Promise<string|null>): Promise<DocumentView> {
   const resources = new URL('./pdfjs/', document.baseURI).href
   const task = getDocument({
     data, cMapUrl: resources + 'cmaps/', standardFontDataUrl: resources + 'standard_fonts/',
     wasmUrl: resources + 'wasm/', useWorkerFetch: true, cMapPacked: true
   })
+  task.onPassword = (reply:(value:string|Error)=>void, reason:number) => {
+    void ask(reason === PasswordResponses.INCORRECT_PASSWORD).then(value=>{
+      reply(value === null ? new DOMException('已取消打开文档','AbortError') : value)
+    })
+  }
   try {
     const pdf = await task.promise
     // 只获取各页尺寸和旋转信息。位图与文本层由可视区域按需创建。

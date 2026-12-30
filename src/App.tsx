@@ -13,6 +13,7 @@ import { EpubReader, loadEpub, type EpubDocument } from './Epub'
 import { MindMap } from './MindMap'
 import { Shelf, pdfCover } from './Shelf'
 import { inkPreview, type Pen } from './Ink'
+import { Password, type Prompt } from './Password'
 import { Settings } from './Settings'
 
 const bridge = window.folia
@@ -103,6 +104,13 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
   const [width,setWidth] = useState(3)
   const [dragging,setDragging] = useState(false)
   const [menu,setMenu] = useState(false)
+  const [prompt,setPrompt] = useState<Prompt>()
+  function askPassword(wrong:boolean) {
+    return new Promise<string|null>(resolve=>setPrompt({wrong,respond(value){
+      setPrompt(undefined)
+      resolve(value)
+    }}))
+  }
   const [busy,setBusy] = useState(false)
   const [status,setStatus] = useState('已保存')
   const [notice,setNotice] = useState('')
@@ -217,7 +225,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
       await flush()
       const result = file ? await bridge.dropped(slot,file) : await bridge.open(slot,mode,id)
       if (!result) return
-      const next = /\.epub$/i.test(result.book.name) ? await loadEpub(result.data) : await loadPdf(result.data)
+      const next = /\.epub$/i.test(result.book.name) ? await loadEpub(result.data) : await loadPdf(result.data,askPassword)
       const cover = next.kind === 'epub' ? next.cover :
         await pdfCover(next).catch(e => {console.warn('封面生成失败',e); return undefined})
       const repaired = await bridge.activate(slot,result.book.id, next.pages.length,cover).catch(error => {
@@ -471,6 +479,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
       </div>
     </section>}
     {shelf && <Shelf items={shelf} choose={id=>{setShelf(undefined);void open(undefined,'recent',id)}} close={()=>setShelf(undefined)}/>}
+    {prompt && <Password {...prompt}/>}
     {busy && <div className="veil">正在处理…</div>}
     {dragging && <div className="veil drag">松开以打开文档</div>}
     {notice && <div role="status" className="toast">{notice}</div>}
