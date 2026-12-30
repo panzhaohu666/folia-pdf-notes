@@ -48,7 +48,7 @@ export function Shelf({items,choose,close}:Props) {
             <div className="shelf-cover">{b.cover ? <img src={b.cover} alt=""/> : <span>{title}</span>}
               <b>{epub ? 'EPUB' : 'PDF'}</b></div>
             <strong>{title}</strong>
-            <small>{b.missing ? '原文件已移动' : b.page+' / '+b.total+(epub ? ' 节' : ' 页')+' · '+b.count+' 条批注'}</small>
+            <small>{b.missing ? '请用 Ctrl+O 重新关联原书' : b.page+' / '+b.total+(epub ? ' 节' : ' 页')+' · '+b.count+' 条批注'}</small>
             <div className="shelf-progress"><progress value={progress} max={100}/>{progress}%</div>
             <time>{new Date(b.opened).toLocaleString('zh-CN',{dateStyle:'short',timeStyle:'short'})}</time>
           </button>

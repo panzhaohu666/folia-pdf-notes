@@ -51,7 +51,8 @@ export interface ShelfItem {
   cover?: string
   missing?: boolean
 }
-export interface MergeResult { count: number; books: Book[] }
+export type Layouts = Record<string,Record<string,{x:number;y:number}>>
+export interface MergeResult { count: number; books: Book[]; layouts?:Layouts }
 export interface DavConfig { url:string; username:string; password:string }
 export interface OcrConfig { mode:'off'|'windows'|'api'; url:string; key:string }
 export interface Opened { book: Book; data: Uint8Array; recovered: boolean }
@@ -65,7 +66,7 @@ export interface Bridge {
   shelf(): Promise<ShelfItem[]>
   save(slot: Slot, book: Book): Promise<void>
   saveOnExit(slot: Slot, book: Book): boolean
-  exportFile(slot: Slot, format: Format, chapters: import('./outline').Chapter[]): Promise<boolean>
+  exportFile(slot: Slot, format: Format, chapters: import('./outline').Chapter[], layouts?:Layouts): Promise<boolean>
   confirmPdf(): Promise<boolean>
   savePdf(slot:Slot, id:string, bytes:Uint8Array):Promise<boolean>
   importFile(): Promise<MergeResult | null>

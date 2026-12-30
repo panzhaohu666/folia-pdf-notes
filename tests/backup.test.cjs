@@ -1,0 +1,36 @@
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {metadata}=require('../desktop/backup')
+const {Shelf}=require('../desktop/shelf')
+const {Library}=require('../desktop/library')
+
+test('兼容旧库与旧备份，整库恢复书库和导图，不读取导入路径',()=>{
+  fs.mkdirSync('.test-data',{recursive:true})
+  const root=fs.mkdtempSync('.test-data/upgrade-')
+  const id='a'.repeat(64)
+  const book={version:1,id,name:'样本.pdf',page:2,offset:.4,zoom:1.5,bookmarks:[1,2],notes:[]}
+  const v1={version:1,books:[book]}
+  const lib=new Library(root+'/notes')
+  lib.restore(JSON.stringify(v1))
+  assert.deepEqual(lib.load(id,'').book,book)
+  assert.deepEqual(metadata(v1),{shelf:[],layouts:{}})
+  const item={id,total:4,page:2,offset:.4,opened:300,count:0}
+  fs.writeFileSync(root+'/shelf.json',JSON.stringify([{...item,path:root+'/样本.pdf'}]))
+  const shelf=new Shelf(root)
+  const layouts={[id]:{root:{x:2,y:-3},p2:{x:4,y:0}}}
+  const data=metadata({shelf:shelf.list(),layouts})
+  assert.deepEqual(data,{shelf:[{...item,name:book.name}],layouts})
+  const copy=fs.mkdtempSync('.test-data/copy-')
+  new Shelf(copy).restore(metadata({shelf:[{...data.shelf[0],path:root}]}).shelf)
+  const restored=new Shelf(copy)
+  assert.equal(restored.list()[0].missing,true)
+  assert.equal(restored.list()[0].name,book.name)
+  assert.throws(()=>restored.path(id))
+  restored.register(book,'local.pdf',4)
+  restored.restore(data.shelf)
+  assert.equal(restored.path(id),'local.pdf')
+  assert.throws(()=>metadata({layouts:{evil:{}}}))
+  assert.throws(()=>metadata({layouts:{[id]:{root:{x:null,y:1}}}}))
+  assert.throws(()=>metadata({shelf:[{...item,name:'../foo'}]}))
+})

@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { atomicWrite } from './library'
 import { type Book, type ShelfItem } from './model'
 
-type Entry = Omit<ShelfItem, 'name'|'missing'|'cover'> & { path:string }
+type Entry = Omit<ShelfItem, 'name'|'missing'|'cover'> & { path:string; name?:string }
 const validId = (id:string) => /^[a-f0-9]{64}$/.test(id)
 
 // 书库索引和封面只留在本机。整库导出不包含文件路径。
@@ -45,11 +45,17 @@ export class Shelf {
     this.entries.set(book.id,{...e,page:book.page,offset:book.offset,count:book.notes.length})
     this.persist()
   }
+  restore(items:ShelfItem[]) {
+    for(const {id,name,total,page,offset,count,opened} of items) {
+      if (!this.entries.has(id)) this.entries.set(id,{id,name,total,page,offset,count,opened,path:''})
+    }
+    if (items.length) this.persist()
+  }
   list():ShelfItem[] {
     return [...this.entries.values()].sort((a,b)=>b.opened-a.opened).map(({path,...item})=>{
       const file = join(this.root,item.id+'.cover')
       const cover = existsSync(file) ? readFileSync(file,'utf8') : undefined
-      return {...item,name:basename(path),missing:!existsSync(path),cover}
+      return {...item,name:basename(path)||item.name||'未关联文档',missing:!path||!existsSync(path),cover}
     })
   }
 }

@@ -8,6 +8,7 @@ import { atomicWrite, Library } from './library'
 import { type Book, type Theme, type Format, type Slot, exportNotes, validate } from './model'
 import { type Chapter, exportOutline } from './outline'
 import { Shelf } from './shelf'
+import { metadata } from './backup'
 import { apiOcr, syncWebDav } from './services'
 import { windowsOcr } from './windowsOcr'
 import type { DavConfig, OcrConfig } from './model'
@@ -124,14 +125,15 @@ function handleFiles() {
     try { save(slot,book); event.returnValue = true }
     catch (e) { console.error(e); event.returnValue = false }
   })
-  ipcMain.handle('export', async (_,slot:Slot,format:Format,chapters:Chapter[]) => {
+  ipcMain.handle('export', async (_,slot:Slot,format:Format,chapters:Chapter[],layouts) => {
     if (!['md','tsv','json','opml','html'].includes(format)) throw new Error('未知的导出格式')
     const id = current.get(slot)
     const book = id ? library.load(id,'').book : null
     if (!Array.isArray(chapters) || chapters.some(c => !c || !Number.isSafeInteger(c.page) ||
         c.page < 1 || typeof c.title !== 'string' || !Number.isSafeInteger(c.depth))) throw Error('目录无效')
     if (format !== 'json' && !book) throw new Error('请先打开文档')
-    const data = format === 'json' ? library.backup() :
+    const data = format === 'json' ? JSON.stringify({version:1,books:library.all(),
+      ...metadata({shelf:shelf.list(),layouts})},null,2) :
       format === 'opml' || format === 'html' ? exportOutline(book!,chapters,format) : exportNotes(book!, format)
     const name = format === 'json' ? 'Folia-全部笔记' : book!.name.replace(/\.(pdf|epub)$/i, '')
     const result = await dialog.showSaveDialog(window, {
@@ -167,9 +169,12 @@ function handleFiles() {
       properties: ['openFile'], filters: [{ name: '页笺备份', extensions: ['json'] }]
     })
     if (result.canceled) return null
-    const count = library.restore(await readFile(result.filePaths[0], 'utf8'), pageCounts)
+    const raw = await readFile(result.filePaths[0], 'utf8')
+    const {shelf:items,layouts} = metadata(JSON.parse(raw))
+    const count = library.restore(raw, pageCounts)
+    shelf.restore(items)
     for (const b of library.all()) shelf.track(b)
-    return { count, books:activeBooks() }
+    return { count, books:activeBooks(),layouts }
   })
 }
 

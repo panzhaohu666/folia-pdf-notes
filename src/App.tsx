@@ -333,11 +333,17 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
         const bytes=await annotatedPdf(doc,book,()=>bridge.confirmPdf())
         if(bytes && await bridge.savePdf(slot,book.id,bytes)) say('已另存带批注的 PDF')
       } else if (format && format!=='pdf') {
-        if (await bridge.exportFile(slot,format,doc?.chapters ?? [])) say('导出完成')
+        const layouts = format==='json' ? Object.fromEntries(Object.keys(localStorage)
+          .filter(k=>/^folia\.map\.[a-f0-9]{64}$/.test(k))
+          .map(k=>[k.slice(10),JSON.parse(localStorage.getItem(k)!)])) : undefined
+        if (await bridge.exportFile(slot,format,doc?.chapters ?? [],layouts)) say('导出完成')
       } else {
         const result = await bridge.importFile()
         if (!result) return
         for (const pane of panes.values()) pane.merge(result.books)
+        for (const [id,layout] of Object.entries(result.layouts ?? {})) {
+          localStorage.setItem('folia.map.'+id,JSON.stringify(layout))
+        }
         say('已合并 ' + result.count + ' 份文档的笔记')
       }
     } catch(e) { say(errorText(e)) }
