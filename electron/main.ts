@@ -8,6 +8,9 @@ import { atomicWrite, Library } from './library'
 import { type Book, type Theme, type Format, type Slot, exportNotes, validate } from './model'
 import { type Chapter, exportOutline } from './outline'
 import { Shelf } from './shelf'
+import { apiOcr, syncWebDav } from './services'
+import { windowsOcr } from './windowsOcr'
+import type { DavConfig, OcrConfig } from './model'
 
 const dev = !app.isPackaged && process.env.FOLIA_DEV_URL
 const root = process.env.PDFNOTES_DATA || app.getPath('userData')
@@ -48,6 +51,22 @@ function handleFiles() {
       remember()
     }
     return prefs.theme
+  })
+  let syncing = false
+  ipcMain.handle('sync',async (_,config:DavConfig)=>{
+    if (syncing) throw Error('正在同步中')
+    syncing = true
+    try {
+      const count = await syncWebDav(library,config,pageCounts)
+      for (const b of library.all()) shelf.track(b)
+      return { count,books:activeBooks() }
+    } finally { syncing = false }
+  })
+  ipcMain.handle('recognize',(_,config:OcrConfig,image:string)=>{
+    if (!config || config.mode === 'off') throw Error('请先在设置中开启 OCR')
+    if (typeof image !== 'string' || image.length > 16*1024*1024 ||
+      !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(image)) throw Error('请重新框选有效图片')
+    return config.mode === 'windows' ? windowsOcr(image) : apiOcr(config,image)
   })
   ipcMain.handle('shelf', () => shelf.list())
   ipcMain.handle('release', (_,slot:Slot) => {
@@ -111,7 +130,7 @@ function handleFiles() {
     const book = id ? library.load(id,'').book : null
     if (!Array.isArray(chapters) || chapters.some(c => !c || !Number.isSafeInteger(c.page) ||
         c.page < 1 || typeof c.title !== 'string' || !Number.isSafeInteger(c.depth))) throw Error('目录无效')
-    if (format !== 'json' && !book) throw new Error('请先打开 PDF')
+    if (format !== 'json' && !book) throw new Error('请先打开文档')
     const data = format === 'json' ? library.backup() :
       format === 'opml' || format === 'html' ? exportOutline(book!,chapters,format) : exportNotes(book!, format)
     const name = format === 'json' ? 'Folia-全部笔记' : book!.name.replace(/\.(pdf|epub)$/i, '')
@@ -129,6 +148,7 @@ function handleFiles() {
     })
     if (result.canceled) return null
     const count = library.restore(await readFile(result.filePaths[0], 'utf8'), pageCounts)
+    for (const b of library.all()) shelf.track(b)
     return { count, books:activeBooks() }
   })
 }

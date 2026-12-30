@@ -187,8 +187,9 @@ blockquote { padding:1px 0 1px 10px; border-left:3px solid var(--line); margin:1
 .selection { position:fixed; z-index:8; padding:6px; gap:2px }
 .selection .divider { margin:0 4px }
 .selection .palette { gap:8px }
-.modal,.veil { position:fixed; z-index:20; inset:0; background:#12272650; display:grid; place-items:center }
-.editor { padding:20px; width:480px; max-height:92vh; overflow:auto }
+.veil { position:fixed; z-index:20; inset:0; display:grid; place-items:center }
+.editor { padding:20px; width:480px; max-height:92vh; overflow:auto; color:var(--fg) }
+.editor::backdrop { background:#12272650 }
 .editor header { gap:12px; font-size:17px }
 .editor blockquote { max-height:100px; overflow:auto; user-select:text }
 .edit-tabs { gap:6px; margin:12px 0 6px }

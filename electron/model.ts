@@ -2,7 +2,7 @@ export const colors = ['#FFCF52', '#5BD6AD', '#79B6FF', '#B7A0FA', '#FF8E91'] as
 export type Color = typeof colors[number]
 export const labels = {
   highlight: '高亮', underline: '下划线', strike: '删除线', wave: '波浪线',
-  box: '框选', note: '文字批注',
+  box: '框选', note: '文字批注', ink: '手写',
 }
 export type Kind = keyof typeof labels
 export type Rect = [number, number, number, number]
@@ -18,6 +18,7 @@ export interface Note {
   updatedAt: string
   image?: string
   anchor?: [number, number]
+  ink?: { points:[number,number][]; width:number; rotation?:number }
 }
 export interface Book {
   version: 1
@@ -25,6 +26,7 @@ export interface Book {
   name: string
   page: number
   offset: number
+  progressAt?: string
   zoom: number
   bookmarks: number[]
   notes: Note[]
@@ -44,6 +46,8 @@ export interface ShelfItem {
   missing?: boolean
 }
 export interface MergeResult { count: number; books: Book[] }
+export interface DavConfig { url:string; username:string; password:string }
+export interface OcrConfig { mode:'off'|'windows'|'api'; url:string; key:string }
 export interface Opened { book: Book; data: Uint8Array; recovered: boolean }
 export interface Bridge {
   theme(): Promise<Theme>
@@ -57,6 +61,8 @@ export interface Bridge {
   saveOnExit(slot: Slot, book: Book): boolean
   exportFile(slot: Slot, format: Format, chapters: import('./outline').Chapter[]): Promise<boolean>
   importFile(): Promise<MergeResult | null>
+  sync(config:DavConfig): Promise<MergeResult>
+  recognize(config:OcrConfig,image:string): Promise<string>
 }
 export function newBook(id: string, name: string): Book {
   return { version: 1, id, name, page: 1, offset: 0, zoom: 1, bookmarks: [], notes: [] }
@@ -64,9 +70,16 @@ export function newBook(id: string, name: string): Book {
 
 const pageNumber = (n: number) => Number.isSafeInteger(n) && n > 0
 const validTime = (t: string) => typeof t === 'string' && Number.isFinite(Date.parse(t))
+function validInk(ink:Note['ink']) {
+  return ink && Number.isFinite(ink.width) && ink.width > 0 && ink.width <= 40 &&
+    (ink.rotation === undefined || [0,90,180,270].includes(ink.rotation)) &&
+    Array.isArray(ink.points) && ink.points.length > 0 && ink.points.length <= 50000 &&
+    ink.points.every(p=>Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
+}
 function validNote(n: Note) {
   return n && typeof n.id === 'string' && /^[\w-]{1,100}$/.test(n.id) &&
     typeof n.kind === 'string' && Object.hasOwn(labels, n.kind) && pageNumber(n.page) &&
+    (n.kind === 'ink' ? validInk(n.ink) : n.ink === undefined) &&
     (n.anchor === undefined || (Array.isArray(n.anchor) && n.anchor.length === 2 &&
       n.anchor.every(Number.isSafeInteger) && n.anchor[0] >= 0 && n.anchor[1] > n.anchor[0])) &&
     typeof n.quote === 'string' && typeof n.body === 'string' && colors.includes(n.color) &&
@@ -79,6 +92,7 @@ function validNote(n: Note) {
 export function validate(book: Book, id?: string): Book {
   if (!book || book.version !== 1 || typeof book.id !== 'string' || !/^[a-f0-9]{64}$/.test(book.id) ||
     (id && id !== book.id) || typeof book.name !== 'string' || !pageNumber(book.page) ||
+    (book.progressAt !== undefined && !validTime(book.progressAt)) ||
     !Number.isFinite(book.offset) || book.offset < 0 || book.offset > 1 ||
     !Number.isFinite(book.zoom) || book.zoom < 0.4 || book.zoom > 4 ||
     !Array.isArray(book.bookmarks) || !book.bookmarks.every(pageNumber) ||

@@ -207,6 +207,12 @@ function project(body: HTMLElement, notes: Note[], target: Location) {
   return { marks, top }
 }
 
+function scrollFraction(el:HTMLElement) {
+  const height = el.scrollHeight - el.clientHeight
+  // Windows 分数缩放下 scrollTop 可为小数，另外两个高度是整数。
+  return height > 0 ? Math.min(1,Math.max(0,el.scrollTop / height)) : 0
+}
+
 type ReaderProps = Omit<Props,'doc'> & { doc: EpubDocument; go?(to:Location):void }
 export function EpubReader(props: ReaderProps) {
   return <EpubChapter key={props.target.page} {...props} />
@@ -248,7 +254,7 @@ function EpubChapter({doc, target, notes, zoom, active, go, onZoom, onPosition, 
         located.current = target
         const delta = body.current!.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
         el.scrollTop = top === undefined ? height * (target.offset ?? 0) : Math.max(0, delta + top - 95)
-        offset.current = height > 0 ? el.scrollTop / height : 0
+        offset.current = scrollFraction(el)
         onPosition(page, offset.current)
       } else el.scrollTop = height * offset.current
     }
@@ -290,7 +296,7 @@ function EpubChapter({doc, target, notes, zoom, active, go, onZoom, onPosition, 
     onScroll={e => {
       if (!ready) return
       const el = e.currentTarget
-      offset.current = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)
+      offset.current = scrollFraction(el)
       onPosition(page,offset.current)
     }}>
     <div className="epub-sheet">

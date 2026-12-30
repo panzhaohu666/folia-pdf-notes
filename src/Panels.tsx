@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { EpubDocument } from './Epub'
 import MarkdownIt from 'markdown-it'
-import { Bookmark, BookOpen, ChevronRight, FileText, ListTree, MessageSquareText, Search, X, Pencil, Trash2 } from 'lucide-react'
-import { colors, labels, ordered, type Book, type Color, type Note } from '../electron/model'
+import { ScanText, Bookmark, BookOpen, ChevronRight, FileText, ListTree, MessageSquareText, Search, X, Pencil, Trash2 } from 'lucide-react'
+import { colors, labels, ordered, type Book, type Color, type Note, type OcrConfig } from '../electron/model'
 import { findHits, plain, type Chapter, type DocumentView, type Hit, type Location } from './pdf'
 
 const markdown = new MarkdownIt({ html: false, breaks: true, linkify: false }).disable(['link', 'image', 'autolink'])
@@ -177,7 +177,7 @@ export function Notes({book,chapters,active,jump,edit,remove,recolor}: NoteProps
               <time>{new Date(n.updatedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</time></div>}
             {outline ? <div className="compact-line"><i style={{background:n.color}}/><span>{n.body || n.quote}</span><small>{n.page}</small></div> :
               <>
-                {n.image ? <img src={n.image} alt="图表摘录"/> : <blockquote style={{ borderColor:n.color }}>{n.quote}</blockquote>}
+                {n.image ? <img src={n.image} alt={labels[n.kind]}/> : <blockquote style={{ borderColor:n.color }}>{n.quote}</blockquote>}
                 {n.body && <Markdown body={n.body}/>}
               </>}
           </div>
@@ -192,24 +192,51 @@ export function Notes({book,chapters,active,jump,edit,remove,recolor}: NoteProps
   </aside>
 }
 
-export function Editor({note,save,close}: {note:Note,save(n:Note):void,close():void}) {
+export function Editor({note,save,close,ocr,settings}: {
+  note:Note; save(n:Note):void; close():void; ocr:OcrConfig; settings():void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(()=>{
+    const element = ref.current!
+    element.showModal()
+    element.querySelector('textarea')?.focus()
+    return ()=>element.close()
+  },[])
+  const [recognizing,setRecognizing] = useState(false)
+  const [error,setError] = useState('')
+  async function recognize() {
+    if (!note.image || recognizing) return
+    setRecognizing(true)
+    setError('')
+    try {
+      const result = await window.folia.recognize(ocr,note.image)
+      setBody(prev=>prev ? prev+'\n\n'+result : result)
+      setPreview(false)
+    } catch (e) {setError(e instanceof Error ? e.message.replace(/^.*?Error:\s*/,'') : '文字识别失败')}
+    finally {setRecognizing(false)}
+  }
   const [body,setBody] = useState(note.body)
   const [color,setColor] = useState(note.color)
   const [preview,setPreview] = useState(false)
-  const submit = () => save({...note,body,color,updatedAt:new Date().toISOString()})
-  return <div className="modal" onKeyDown={e => {
-    if (e.key === 'Enter' && e.ctrlKey) submit()
-    if (e.key === 'Escape') close()
+  const submit = () => !recognizing && save({...note,body,color,updatedAt:new Date().toISOString()})
+  return <dialog ref={ref} aria-label="编辑批注" className="editor" onCancel={close} onKeyDown={e => {
+    e.stopPropagation()
+    if (e.key === 'Enter' && e.ctrlKey) {e.preventDefault(); submit()}
   }}>
-    <section role="dialog" aria-label="编辑批注" className="editor">
-      <header><strong>{note.image ? '图表摘录' : '文字批注'}</strong><small>第 {note.page} 页</small><button title="关闭" onClick={close}><X/></button></header>
-      {note.image ? <img src={note.image} alt="图表摘录"/> : <blockquote style={{borderColor:color}}>{note.quote}</blockquote>}
+      <header><strong>{note.kind === 'ink' ? '手写笔迹' : note.image ? '图表摘录' : '文字批注'}</strong><small>第 {note.page} 页</small><button title="关闭" onClick={close}><X/></button></header>
+      {note.image ? <img src={note.image} alt={labels[note.kind]}/> : <blockquote style={{borderColor:color}}>{note.quote}</blockquote>}
+      {note.kind==='box' && <div className="ocr-row">
+        <button disabled={recognizing} onClick={ocr.mode==='off' ? settings : recognize}>
+          <ScanText/>{recognizing ? '识别中…' : ocr.mode==='off' ? '配置 OCR' : ocr.mode==='windows' ? '本机识别文字' : '发送选区识别'}
+        </button>
+        {ocr.mode==='api' && <small>{ocr.url || '请先在设置中填写接口地址'}</small>}
+        {error && <span role="alert">{error}</span>}
+      </div>}
       <div className="edit-tabs"><button className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>编辑</button>
         <button className={preview ? 'on' : ''} onClick={() => setPreview(true)}>预览</button><small>Markdown</small></div>
       {preview ? <div className="preview"><Markdown body={body}/></div> :
         <textarea autoFocus value={body} onChange={e => setBody(e.target.value)} placeholder="记录你的想法…"/>}
       <footer><Palette color={color} choose={setColor}/><button onClick={close}>取消</button>
-        <button className="primary" onClick={submit}>保存批注</button></footer>
-    </section>
-  </div>
+        <button className="primary" disabled={recognizing} onClick={submit}>保存批注</button></footer>
+  </dialog>
 }

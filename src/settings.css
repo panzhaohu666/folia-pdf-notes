@@ -1,0 +1,23 @@
+.settings { padding:0; width:min(560px,92vw); max-height:92vh; border:none; color:var(--fg);
+  background:var(--paper); border-radius:16px; box-shadow:0 12px 60px var(--shadow) }
+.settings::backdrop { background:#10243166 }
+.settings header,.settings .service-row,.settings label,.pen-bar,.ocr-row { display:flex; align-items:center; gap:10px }
+.settings header { padding:14px 22px; font-size:18px; border-bottom:1px solid var(--line) }
+.settings header>svg,.service-row>svg,.pen-bar>svg { color:var(--teal) }
+.settings section { padding:17px 24px; border-bottom:1px solid var(--line) }
+.settings footer { padding:15px 24px; background:var(--light); font-size:12px; color:var(--soft) }
+.settings fieldset { border:none; padding:0; margin:0 0 13px; min-width:0 }
+.settings p { font-size:13px; color:var(--soft); line-height:1.75; margin:8px 0 }
+.settings label { margin-top:8px; color:var(--soft); font-size:13px; justify-content:space-between }
+.settings input,.settings select { border:1px solid var(--line); background:var(--light); border-radius:7px; padding:6px 9px; color:var(--fg) }
+.settings input { width:calc(100% - 76px) }
+.service-row span,.ocr-row { color:var(--teal); font-size:13px; overflow-wrap:anywhere }
+.ocr-row { padding:9px 0 0; flex-wrap:wrap }
+.ocr-row button { background:var(--tint) }
+.ocr-row small { word-break:break-all; max-width:260px }
+.pen-bar { flex:none; padding:5px 12px; background:var(--paper); border-bottom:1px solid var(--line); justify-content:center; font-size:13px }
+.pen-bar .palette { margin-right:8px }
+.pen-bar i { background:currentColor; width:16px; border-radius:6px }
+.split .pen-bar { gap:5px; overflow:auto }
+.split .pen-bar>svg { display:none }
+@media(max-width:1050px) { .toolbar button span { display:none } }

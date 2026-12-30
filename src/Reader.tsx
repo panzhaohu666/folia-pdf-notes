@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { TextLayer, type PageViewport, type PDFPageProxy } from 'pdfjs-dist'
 import type { Note, Rect } from '../electron/model'
 import { type DocumentView, type Location, rangeForHit, rectangles } from './pdf'
+import { InkInput, InkMark, type Pen } from './Ink'
 
 export interface SelectionInfo {
   page: number
@@ -19,13 +20,14 @@ export interface Props {
   notes: Note[]
   active?: string
   drawing: boolean
+  pen?: Pen
   onPosition(page: number, offset: number): void
   onZoom(zoom: number): void
   onSelect(value?: SelectionInfo): void
   onPick(id: string): void
   onError(message: string): void
 }
-type PdfProps = Pick<Props, 'active' | 'notes' | 'drawing' | 'onSelect' | 'onPick' | 'onError'> & {
+type PdfProps = Pick<Props, 'active' | 'notes' | 'drawing' | 'pen' | 'onSelect' | 'onPick' | 'onError'> & {
   page: PDFPageProxy
   top: number
   scale: number
@@ -42,7 +44,7 @@ function box(rect: number[]) {
   return { left: Math.min(a,c), top: Math.min(b,d), width: Math.abs(c-a), height: Math.abs(d-b) }
 }
 
-function PdfPage({ page, top, scale, search, located, active, notes, drawing, onSelect, onPick, onError }: PdfProps) {
+function PdfPage({ page, top, scale, search, located, active, notes, drawing, pen, onSelect, onPick, onError }: PdfProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLDivElement>(null)
   const view = useMemo(() => page.getViewport({ scale }), [page, scale])
@@ -51,6 +53,7 @@ function PdfPage({ page, top, scale, search, located, active, notes, drawing, on
   const [drag, setDrag] = useState<Rect>()
   const [error, setError] = useState('')
   const number = page.pageNumber
+  const inkNotes = notes.filter(n => n.kind === 'ink' && n.ink)
 
   useEffect(() => {
     let disposed = false
@@ -92,7 +95,7 @@ function PdfPage({ page, top, scale, search, located, active, notes, drawing, on
   }, [search, located, layer, page, scale])
 
   function selection() {
-    if (drawing) return
+    if (drawing || pen) return
     const sel = window.getSelection()
     if (!sel || sel.isCollapsed || !sel.rangeCount) return
     const range = sel.getRangeAt(0)
@@ -134,11 +137,17 @@ function PdfPage({ page, top, scale, search, located, active, notes, drawing, on
     ['--total-scale-factor' as string]: view.scale * view.userUnit }} onMouseUp={selection}>
     <canvas ref={canvas} />
     <div ref={text} className="textLayer" />
-    {notes.map(n => n.rects.map((rect, i) => <div key={n.id + i} data-note={n.id}
+    {notes.map(n => n.kind !== 'ink' && n.rects.map((rect, i) => <div key={n.id + i} data-note={n.id}
       className={`mark ${n.kind} ${n.id === active ? 'active' : ''}`}
       style={{ ...viewportBox(view, rect), color: n.color }}
       title={n.body || n.quote} onClick={() => onPick(n.id)} />))}
     {matches.map((rect,i) => <div className="match" key={i} style={viewportBox(view, rect)} />)}
+    {!!inkNotes.length && <svg className="ink-layer" viewBox={`0 0 ${view.width} ${view.height}`}>
+      <g transform={`matrix(${view.transform.join(' ')})`}>
+        {inkNotes.map(n => <InkMark key={n.id} note={n} selected={n.id === active} onPick={onPick}/>)}
+      </g>
+    </svg>}
+    {pen && <InkInput page={number} view={view} pen={pen}/>}
     {drawing && <div className="draw" onPointerDown={e => {
       e.currentTarget.setPointerCapture(e.pointerId)
       const [x,y] = point(e)

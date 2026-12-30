@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  BookOpen, LibraryBig, Columns2, Network, FileCode2, ListTree, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileJson, FileText, FolderOpen,
+  PenLine, Settings2, BookOpen, LibraryBig, Columns2, Network, FileCode2, ListTree, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileJson, FileText, FolderOpen,
   Highlighter, Maximize, Minus, Moon, PanelLeft, PanelRight, Plus, Scan, Search, SquarePen,
   Strikethrough, Sun, Table2, Underline, Undo2, Upload, Waves, X, ShieldCheck, MousePointer2
 } from 'lucide-react'
-import { colors, labels, type Book, type Color, type Format, type Kind, type Note, type Theme, type Slot, type ShelfItem } from '../electron/model'
+import { colors, labels, type Book, type Color, type Format, type Kind, type Note, type Theme, type Slot, type ShelfItem, type OcrConfig, type DavConfig } from '../electron/model'
 import { type DocumentView, type Location, loadPdf } from './pdf'
 import { Reader, type SelectionInfo } from './Reader'
 import { Editor, Navigation, Notes, Palette, type Tab } from './Panels'
@@ -12,6 +12,8 @@ import { Editor, Navigation, Notes, Palette, type Tab } from './Panels'
 import { EpubReader, loadEpub, type EpubDocument } from './Epub'
 import { MindMap } from './MindMap'
 import { Shelf, pdfCover } from './Shelf'
+import { inkPreview, type Pen } from './Ink'
+import { Settings } from './Settings'
 
 const bridge = window.folia
 const tools = { highlight:Highlighter, underline:Underline, strike:Strikethrough, wave:Waves, note:SquarePen }
@@ -51,23 +53,37 @@ interface PaneProps {
   focus():void
   setTheme(theme:Theme):void
   toggleSplit():void
+  ocr:OcrConfig
+  settings():void
+  configuring:boolean
   panes:Map<Slot,PaneHandle>
 }
 
 export default function App() {
   const [theme,setTheme] = useState<Theme>('light')
   const [split,setSplit] = useState(false)
+  const [settings,setSettings] = useState(false)
+  const [ocr,setOcr] = useState<OcrConfig>({mode:'off',url:'',key:''})
+  const [dav,setDav] = useState<DavConfig>({url:'',username:'',password:''})
   const [focus,setFocus] = useState<Slot>(0)
   const panes = useRef(new Map<Slot,PaneHandle>()).current
   useEffect(()=>{ void bridge.theme().then(setTheme).catch(console.error) },[])
+  async function sync() {
+    await Promise.all([...panes.values()].map(p=>p.flush()))
+    const result = await bridge.sync(dav)
+    for (const pane of panes.values()) pane.merge(result.books)
+    return result.count
+  }
   return <main data-theme={theme} className={split ? 'split' : ''}>
     {([0,1] as const).slice(0,split ? 2 : 1).map(slot=><Pane key={slot} slot={slot}
       split={split} focused={focus===slot} focus={()=>setFocus(slot)} panes={panes}
+      ocr={ocr} configuring={settings} settings={()=>setSettings(true)}
       theme={theme} setTheme={setTheme} toggleSplit={()=>{setSplit(!split);setFocus(split ? 0 : 1)}}/>)}
+    {settings && <Settings ocr={ocr} setOcr={setOcr} dav={dav} setDav={setDav} sync={sync} close={()=>setSettings(false)}/>}
   </main>
 }
 
-function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PaneProps) {
+function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,settings,configuring}:PaneProps) {
   const root = useRef<HTMLDivElement>(null)
   const [doc, setDoc] = useState<Doc>()
   const [book, setBook] = useState<Book>()
@@ -82,6 +98,9 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
   const [color,setColor] = useState<Color>(colors[0])
   const [editing,setEditing] = useState<Note>()
   const [drawing,setDrawing] = useState(false)
+  const [writing,setWriting] = useState(false)
+  const [inkColor,setInkColor] = useState<Color>(colors[4])
+  const [width,setWidth] = useState(3)
   const [dragging,setDragging] = useState(false)
   const [menu,setMenu] = useState(false)
   const [busy,setBusy] = useState(false)
@@ -129,7 +148,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
   function position(page:number,offset:number) {
     const b = latest.current
     if (b && (b.page !== page || Math.abs(b.offset - offset) > 0.0005)) {
-      update({...b,page,offset},false)
+      update({...b,page,offset,progressAt:new Date().toISOString()},false)
     }
   }
   function change(patch:Partial<Pick<Book,'notes'|'bookmarks'>>, undo = true) {
@@ -153,6 +172,9 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
   function merge(books:Book[]) {
     const next = books.find(b=>b.id === latest.current?.id)
     if (!next) return
+    if (next.page !== latest.current?.page || next.offset !== latest.current.offset) {
+      setTarget({page:next.page,offset:next.offset})
+    }
     history.current = []
     setUndoCount(0)
     setActive(undefined)
@@ -168,6 +190,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
     setSelection(undefined)
   },[split])
   async function closeSplit() {
+    if (busy || editing) return
     try {
       await flush()
       await bridge.release(slot)
@@ -210,6 +233,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
       setActive(undefined)
       setSelection(undefined)
       setDrawing(false)
+      setWriting(false)
       setTarget({page:b.page,offset:b.offset})
       setDoc(next)
       update(b)
@@ -252,7 +276,14 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
     setActive(id)
     setSelection(undefined)
   }
+  function commitInk(data:Parameters<Pen['commit']>[0]) {
+    const time = new Date().toISOString()
+    const note:Note = {...data,kind:'ink',id:crypto.randomUUID(),color:inkColor,quote:'手写笔迹',
+      createdAt:time,updatedAt:time,body:''}
+    change({notes:[...latest.current!.notes,note]})
+  }
   function saveNote(note:Note) {
+    if (note.kind === 'ink' && note.ink) note = {...note,image:inkPreview(note.ink,note.color)}
     const list = latest.current!.notes
     change({notes:list.some(n => n.id === note.id) ? list.map(n => n.id === note.id ? note : n) : [...list,note]})
     setEditing(undefined)
@@ -303,9 +334,9 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
 
   useEffect(() => {
     function key(e:KeyboardEvent) {
-      if (!focused || busy || editing || map || shelf || e.isComposing) return
+      if (!focused || configuring || busy || editing || map || shelf || e.isComposing) return
       if (e.key === 'Escape') {
-        setMenu(false); setDrawing(false); setSelection(undefined); setActive(undefined)
+        setMenu(false); setDrawing(false); setWriting(false); setSelection(undefined); setActive(undefined)
         window.getSelection()?.removeAllRanges()
         return
       }
@@ -348,6 +379,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
       <div className="grow"/>
       {book && <button className="save" onClick={retry}>{status === '已保存' && <Check/>}{status}</button>}
       {!split && <button title="双文档并排" onClick={toggleSplit}><Columns2/><span>并排</span></button>}
+      {slot === 0 && <button title="设置" onClick={settings}><Settings2/></button>}
       <button title={theme === 'light' ? '切换深色' : '切换浅色'} onClick={async () => {
         const next = theme === 'light' ? 'dark' : 'light'
         setTheme(next)
@@ -387,13 +419,23 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
           zoom(width / doc.pages[book.page-1].getViewport({scale:96/72}).width)
         }}><Maximize/></button>}
         <div className="grow"/>
-        <button title="选择文字" className={!drawing?'on':''} onClick={() => setDrawing(false)}><MousePointer2/></button>
-        {doc.kind === 'pdf' && <button title="框选摘录" className={drawing?'on':''} onClick={() => {setDrawing(!drawing); setSelection(undefined)}}><Scan/><span>框选</span></button>}
+        <button title="选择文字" className={!drawing&&!writing?'on':''} onClick={() => {setWriting(false);setDrawing(false)}}><MousePointer2/></button>
+        {doc.kind === 'pdf' && <button title="框选摘录" className={drawing?'on':''} onClick={() => {setWriting(false); setDrawing(!drawing); setSelection(undefined)}}><Scan/><span>框选</span></button>}
+        {doc.kind === 'pdf' && <button title="手写" className={writing?'on':''} onClick={()=>{
+          setDrawing(false); setWriting(!writing); setSelection(undefined); setActive(undefined)
+          window.getSelection()?.removeAllRanges()
+        }}><PenLine/><span>手写</span></button>}
         <button title="思维导图" onClick={()=>{setSelection(undefined);setMap(true)}}><Network/><span>导图</span></button>
         <div className="divider"/>
         <button title="撤销 (Ctrl+Z)" disabled={!undoCount} onClick={undo}><Undo2/></button>
         <button title="批注栏" className={right?'on':''} onClick={() => {setRight(!right);if (split) setLeft(false)}}><PanelRight/></button>
       </div>
+      {writing && <div className="pen-bar">
+        <PenLine/><Palette color={inkColor} choose={setInkColor}/>
+        {[1.5,3,5].map(w=><button key={w} className={width===w?'on':''} title={'笔宽 '+w+' pt'}
+          onClick={()=>setWidth(w)}><i style={{height:w}}/>{w}</button>)}
+        <button title="结束手写" onClick={()=>setWriting(false)}><Check/>完成</button>
+      </div>}
       <div className="workspace" key={book.id}>
         {left && <Navigation tab={tab} change={setTab} doc={doc} book={book} go={go} bookmark={bookmark} slot={slot}
           clearMatch={() => {
@@ -401,6 +443,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
             if (target.hit && position) setTarget({page:position.page,offset:position.offset})
           }}/>}
         {doc.kind === 'pdf' ? <Reader doc={doc} zoom={book.zoom} target={target} notes={book.notes} active={active}
+          pen={writing ? {color:inkColor,width,commit:commitInk} : undefined}
           drawing={drawing} onPosition={position} onZoom={zoom} onSelect={select} onPick={pick} onError={say}/> :
           <EpubReader doc={doc} go={go} zoom={book.zoom} target={target} notes={book.notes} active={active}
             drawing={false} onPosition={position} onZoom={zoom} onSelect={select} onPick={pick} onError={say}/>}
@@ -417,14 +460,14 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes}:PanePr
         <button title="取消选择" onClick={() => setSelection(undefined)}><X/></button>
       </div>}
       {map && <MindMap book={book} chapters={doc.chapters} jump={jump} close={()=>setMap(false)}/>}
-      {editing && <Editor note={editing} close={() => setEditing(undefined)} save={saveNote}/>}
+      {editing && <Editor note={editing} ocr={ocr} settings={settings} close={() => setEditing(undefined)} save={saveNote}/>}
     </> : <section className="welcome">
       <div className="drop-zone">
         <img src="./folia.png" alt="页笺图标"/>
         <h1>页笺 <span>Folia</span></h1>
         <p>把 PDF 或 EPUB 拖到这里，开始阅读和批注</p>
         <button className="primary" onClick={() => open()}><FolderOpen/>选择文档 <kbd>Ctrl O</kbd></button>
-        <small><ShieldCheck/>文档与笔记仅保存在本机</small>
+        <small><ShieldCheck/>默认离线，文档与笔记保存在本机</small>
       </div>
     </section>}
     {shelf && <Shelf items={shelf} choose={id=>{setShelf(undefined);void open(undefined,'recent',id)}} close={()=>setShelf(undefined)}/>}

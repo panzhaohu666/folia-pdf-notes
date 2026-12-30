@@ -51,11 +51,14 @@ export class Library {
     atomicWrite(path, data)
   }
 
-  backup() {
+  all() {
     const ids = new Set(readdirSync(this.root).filter(f => f.endsWith(suffix) || f.endsWith(suffix + '.bak'))
       .map(f => f.split('.')[0]))
-    const books = [...ids].map(id => this.load(id, '').book)
-    return JSON.stringify({ version: 1, books }, null, 2)
+    return [...ids].map(id => this.load(id, '').book)
+  }
+
+  backup() {
+    return JSON.stringify({ version: 1, books:this.all() }, null, 2)
   }
 
   // 迁移时原 PDF 可能尚未打开。取得真实页数后，先留存未修改的数据，再恢复有效内容。
@@ -74,7 +77,7 @@ export class Library {
     return repaired
   }
 
-  restore(raw: string, pageCounts: ReadonlyMap<string, number> = new Map()) {
+  prepareMerge(raw: string, pageCounts: ReadonlyMap<string, number> = new Map(), syncProgress = false) {
     const data = JSON.parse(raw)
     if (data?.version !== 1 || !Array.isArray(data.books)) throw new Error('请使用页笺导出的 JSON 备份')
     const books: Book[] = data.books.map((b: Book) => validate(b))
@@ -91,9 +94,17 @@ export class Library {
         if (!old || Date.parse(n.updatedAt) > Date.parse(old.updatedAt)) notes.set(n.id, n)
       }
       const hasLocal = existsSync(join(this.root, incoming.id + suffix))
-      return { ...(hasLocal ? local : incoming), notes: [...notes.values()],
+      const newer = syncProgress && incoming.progressAt &&
+        (!local.progressAt || Date.parse(incoming.progressAt) > Date.parse(local.progressAt))
+      const progress = newer ? {page:incoming.page,offset:incoming.offset,progressAt:incoming.progressAt} : {}
+      return { ...(hasLocal ? local : incoming), ...progress, notes: [...notes.values()],
         bookmarks: [...new Set([...local.bookmarks, ...incoming.bookmarks])] }
     })
+    return merged
+  }
+
+  restore(raw: string, pageCounts: ReadonlyMap<string, number> = new Map()) {
+    const merged = this.prepareMerge(raw,pageCounts)
     for (const b of merged) this.save(b)
     return merged.length
   }

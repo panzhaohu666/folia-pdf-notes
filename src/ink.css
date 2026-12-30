@@ -1,0 +1,9 @@
+.paper .ink-layer {
+  position:absolute; inset:0; width:100%; height:100%; fill:none; pointer-events:none;
+  stroke-linecap:round; stroke-linejoin:round
+}
+.ink-layer .mark.ink { position:static; mix-blend-mode:normal; outline:none }
+.ink-layer .mark.ink polyline { pointer-events:stroke }
+.ink-layer .mark.ink circle { pointer-events:fill }
+.paper .ink-layer.writing { pointer-events:auto; touch-action:none; cursor:crosshair }
+.ink-layer.writing polyline { pointer-events:none }

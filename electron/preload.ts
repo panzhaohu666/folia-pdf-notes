@@ -13,5 +13,7 @@ const api: Bridge = {
   saveOnExit: (slot, book) => ipcRenderer.sendSync('exit-save', slot, book),
   exportFile: (slot, format, chapters) => ipcRenderer.invoke('export', slot, format, chapters),
   importFile: () => ipcRenderer.invoke('import'),
+  sync: config => ipcRenderer.invoke('sync',config),
+  recognize: (config,image) => ipcRenderer.invoke('recognize',config,image),
 }
 contextBridge.exposeInMainWorld('folia', api)
