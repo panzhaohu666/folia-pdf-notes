@@ -3,6 +3,7 @@ dist/
 desktop/
 release/
 public/pdfjs/
+public/licenses/
 .test-data/
 *.log
 *.pdfnotes.json*
