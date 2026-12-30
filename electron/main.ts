@@ -5,7 +5,9 @@ import { basename, extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import { atomicWrite, Library } from './library'
-import { type Book, type Theme, type Format, exportNotes, validate } from './model'
+import { type Book, type Theme, type Format, type Slot, exportNotes, validate } from './model'
+import { type Chapter, exportOutline } from './outline'
+import { Shelf } from './shelf'
 
 const dev = !app.isPackaged && process.env.FOLIA_DEV_URL
 const root = process.env.PDFNOTES_DATA || app.getPath('userData')
@@ -28,9 +30,16 @@ if (existsSync(settings)) {
 function remember() { atomicWrite(settings, JSON.stringify(prefs)) }
 
 let window: BrowserWindow
-let current = ''
+const shelf = new Shelf(root)
+const current = new Map<Slot,string>()
+function checkSlot(slot:Slot) {
+  if (slot !== 0 && slot !== 1) throw Error('阅读栏无效')
+}
+function activeBooks() {
+  return [...current.values()].map(id => library.load(id,'').book)
+}
 const pageCounts = new Map<string, number>()
-let pending: { path: string, book: Book } | undefined
+const pending = new Map<Slot,{ path: string, book: Book }>()
 
 function handleFiles() {
   ipcMain.handle('theme', (_, value) => {
@@ -40,49 +49,72 @@ function handleFiles() {
     }
     return prefs.theme
   })
-  ipcMain.handle('open', async (_, mode, path?: string) => {
+  ipcMain.handle('shelf', () => shelf.list())
+  ipcMain.handle('release', (_,slot:Slot) => {
+    checkSlot(slot)
+    current.delete(slot)
+    pending.delete(slot)
+  })
+  ipcMain.handle('open', async (_, slot:Slot, mode, input?: string) => {
+    checkSlot(slot)
+    let path = input
     if (mode === 'choose') {
       const result = await dialog.showOpenDialog(window, {
-        properties: ['openFile'], filters: [{ name: 'PDF 文档', extensions: ['pdf'] }]
+        properties: ['openFile'], filters: [{ name:'PDF 与 EPUB 文档', extensions:['pdf','epub'] }]
       })
       path = result.filePaths[0]
     } else if (mode === 'last') path = prefs.last
+    else if (mode === 'recent' && input) path = shelf.path(input)
     else if (mode !== 'drop') throw new Error('未知的打开方式')
     if (!path) return null
-    if (extname(path).toLowerCase() !== '.pdf' || /^[\\/]{2}/.test(path)) throw new Error('请选择本机 PDF 文件')
-    if (!existsSync(path)) throw new Error('找不到 PDF，请重新选择文件')
+    if (!['.pdf','.epub'].includes(extname(path).toLowerCase()) || /^[\\/]{2}/.test(path)) throw new Error('请选择本机 PDF 或 EPUB 文件')
+    if (!existsSync(path)) throw new Error('找不到文档，请重新选择文件')
     const bytes = await readFile(path)
     const id = createHash('sha256').update(bytes).digest('hex')
+    if (current.get(slot === 0 ? 1 : 0) === id) throw Error('另一栏已打开此文档，请选择不同的文档')
     const name = basename(path)
     const { book, recovered } = library.load(id, name)
-    pending = { path, book: { ...book, name } }
-    return { book: pending.book, recovered, data: new Uint8Array(bytes) }
+    const next = { ...book, name }
+    pending.set(slot,{ path,book:next })
+    return { book:next, recovered, data:new Uint8Array(bytes) }
   })
-  ipcMain.handle('activate', (_, id, total: number) => {
-    if (!pending || pending.book.id !== id) throw new Error('请重新打开文档')
-    const repaired = library.checkPages(pending.book, total)
+  ipcMain.handle('activate', (_, slot:Slot, id:string, total:number, cover?:string) => {
+    checkSlot(slot)
+    const next = pending.get(slot)
+    if (!next || next.book.id !== id) throw new Error('请重新打开文档')
+    if (current.get(slot === 0 ? 1 : 0) === id) throw Error('另一栏已打开此文档')
+    const repaired = library.checkPages(next.book, total)
     pageCounts.set(id, total)
-    prefs.last = pending.path
-    remember()
-    current = id
-    pending = undefined
+    shelf.register(repaired ?? next.book, next.path,total,cover)
+    if (slot === 0) {
+      prefs.last = next.path
+      remember()
+    }
+    current.set(slot,id)
+    pending.delete(slot)
     return repaired
   })
-  function save(book: Book) {
-    if (!current) throw new Error('尚未打开文档')
-    library.save(validate(book, current))
+  function save(slot:Slot, book: Book) {
+    const id = current.get(slot)
+    if (!id) throw new Error('尚未打开文档')
+    library.save(validate(book, id))
+    shelf.track(book)
   }
-  ipcMain.handle('save', (_, book) => save(book))
-  ipcMain.on('exit-save', (event, book) => {
-    try { save(book); event.returnValue = true }
+  ipcMain.handle('save', (_, slot:Slot, book:Book) => save(slot,book))
+  ipcMain.on('exit-save', (event, slot:Slot, book:Book) => {
+    try { save(slot,book); event.returnValue = true }
     catch (e) { console.error(e); event.returnValue = false }
   })
-  ipcMain.handle('export', async (_, format: Format) => {
-    if (!['md', 'tsv', 'json'].includes(format)) throw new Error('未知的导出格式')
-    const book = current ? library.load(current, basename(prefs.last!)).book : null
+  ipcMain.handle('export', async (_,slot:Slot,format:Format,chapters:Chapter[]) => {
+    if (!['md','tsv','json','opml','html'].includes(format)) throw new Error('未知的导出格式')
+    const id = current.get(slot)
+    const book = id ? library.load(id,'').book : null
+    if (!Array.isArray(chapters) || chapters.some(c => !c || !Number.isSafeInteger(c.page) ||
+        c.page < 1 || typeof c.title !== 'string' || !Number.isSafeInteger(c.depth))) throw Error('目录无效')
     if (format !== 'json' && !book) throw new Error('请先打开 PDF')
-    const data = format === 'json' ? library.backup() : exportNotes(book!, format)
-    const name = format === 'json' ? 'Folia-全部笔记' : book!.name.replace(/\.pdf$/i, '')
+    const data = format === 'json' ? library.backup() :
+      format === 'opml' || format === 'html' ? exportOutline(book!,chapters,format) : exportNotes(book!, format)
+    const name = format === 'json' ? 'Folia-全部笔记' : book!.name.replace(/\.(pdf|epub)$/i, '')
     const result = await dialog.showSaveDialog(window, {
       defaultPath: name + '.' + format, filters: [{ name: format.toUpperCase(), extensions: [format] }]
     })
@@ -97,7 +129,7 @@ function handleFiles() {
     })
     if (result.canceled) return null
     const count = library.restore(await readFile(result.filePaths[0], 'utf8'), pageCounts)
-    return { count, book: current ? library.load(current, basename(prefs.last!)).book : undefined }
+    return { count, books:activeBooks() }
   })
 }
 

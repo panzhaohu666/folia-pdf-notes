@@ -10,8 +10,9 @@ export interface SelectionInfo {
   x: number
   y: number
   image?: string
+  anchor?: [number, number]
 }
-interface Props {
+export interface Props {
   doc: DocumentView
   zoom: number
   target: Location

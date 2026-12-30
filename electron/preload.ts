@@ -4,12 +4,14 @@ import type { Bridge } from './model'
 const api: Bridge = {
   theme: () => ipcRenderer.invoke('theme'),
   setTheme: value => ipcRenderer.invoke('theme', value),
-  open: mode => ipcRenderer.invoke('open', mode),
-  dropped: file => ipcRenderer.invoke('open', 'drop', webUtils.getPathForFile(file)),
-  activate: (id, total) => ipcRenderer.invoke('activate', id, total),
-  save: book => ipcRenderer.invoke('save', book),
-  saveOnExit: book => ipcRenderer.sendSync('exit-save', book),
-  exportFile: format => ipcRenderer.invoke('export', format),
+  open: (slot, mode, id) => ipcRenderer.invoke('open', slot, mode, id),
+  dropped: (slot, file) => ipcRenderer.invoke('open', slot, 'drop', webUtils.getPathForFile(file)),
+  activate: (slot, id, total, cover) => ipcRenderer.invoke('activate', slot, id, total, cover),
+  release: slot => ipcRenderer.invoke('release', slot),
+  shelf: () => ipcRenderer.invoke('shelf'),
+  save: (slot, book) => ipcRenderer.invoke('save', slot, book),
+  saveOnExit: (slot, book) => ipcRenderer.sendSync('exit-save', slot, book),
+  exportFile: (slot, format, chapters) => ipcRenderer.invoke('export', slot, format, chapters),
   importFile: () => ipcRenderer.invoke('import'),
 }
 contextBridge.exposeInMainWorld('folia', api)

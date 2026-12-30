@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { EpubDocument } from './Epub'
 import MarkdownIt from 'markdown-it'
 import { Bookmark, BookOpen, ChevronRight, FileText, ListTree, MessageSquareText, Search, X, Pencil, Trash2 } from 'lucide-react'
 import { colors, labels, ordered, type Book, type Color, type Note } from '../electron/model'
@@ -14,15 +15,16 @@ export function Palette({ color, choose }: { color: Color, choose(c: Color): voi
 }
 export type Tab = 'toc' | 'bookmarks' | 'search'
 interface NavigationProps {
+  slot:number
   tab: Tab
   change(tab: Tab): void
   clearMatch(): void
-  doc: DocumentView
+  doc: DocumentView | EpubDocument
   book: Book
   go(to: Location): void
   bookmark(page: number): void
 }
-export function Navigation({tab, change, clearMatch, doc, book, go, bookmark}: NavigationProps) {
+export function Navigation({tab, change, clearMatch, doc, book, go, bookmark, slot}: NavigationProps) {
   const [query, setQuery] = useState('')
   function updateQuery(value: string) {
     clearMatch()
@@ -47,14 +49,16 @@ export function Navigation({tab, change, clearMatch, doc, book, go, bookmark}: N
     let cancel = false
     const timer = setTimeout(async () => {
       const found: Hit[] = []
-      for (const page of doc.pages) {
+      for (let n = 1; n <= doc.pages.length; n++) {
         if (cancel) return
-        const n = page.pageNumber
         let text = cache.current.get(n)
         if (text === undefined) {
           try {
-            const data = await page.getTextContent()
-            text = plain(data.items.map(i => 'str' in i ? i.str : '').join(''))
+            if (doc.kind === 'epub') text = plain(await doc.text(n))
+            else {
+              const data = await doc.pages[n-1].getTextContent()
+              text = plain(data.items.map(i => 'str' in i ? i.str : '').join(''))
+            }
             cache.current.set(n, text)
           } catch (e) {
             if (cancel) return
@@ -105,7 +109,7 @@ export function Navigation({tab, change, clearMatch, doc, book, go, bookmark}: N
           <button title="移除书签" onClick={() => bookmark(page)}><X/></button>
         </div>) : <p className="hint">点击工具栏的书签图标<br/>收藏当前页。</p>)}
       {tab === 'search' && <>
-        <label className="search-box"><Search/><input id="search" autoFocus placeholder="在文档中搜索" value={query}
+        <label className="search-box"><Search/><input id={slot ? "search-right" : "search"} autoFocus placeholder="在文档中搜索" value={query}
           onChange={e => updateQuery(e.target.value)} onKeyDown={e => {
             if (e.key === 'Enter' && hits.length) jump(hits[(hits.indexOf(selected!) + 1) % hits.length])
           }}/>{query && <button title="清除" onClick={() => updateQuery('')}><X/></button>}</label>
@@ -131,6 +135,7 @@ interface NoteProps {
   recolor(id: string, c: Color): void
 }
 export function Notes({book,chapters,active,jump,edit,remove,recolor}: NoteProps) {
+  const list = useRef<HTMLDivElement>(null)
   const [outline, setOutline] = useState(false)
   const [byChapter, setByChapter] = useState(false)
   const groups = useMemo(() => {
@@ -144,7 +149,7 @@ export function Notes({book,chapters,active,jump,edit,remove,recolor}: NoteProps
     return [...map.entries()]
   }, [book.notes, byChapter, outline, chapters])
   useEffect(() => {
-    const card = document.querySelector('.note-list .selected')
+    const card = list.current?.querySelector('.selected')
     if (card) {
       const parent = card.closest('details')
       if (parent) parent.open = true
@@ -161,7 +166,7 @@ export function Notes({book,chapters,active,jump,edit,remove,recolor}: NoteProps
         <option value="page">按页码</option><option value="chapter" disabled={!chapters.length}>按章节</option>
       </select>
     </div>}
-    <div className="note-list">
+    <div className="note-list" ref={list}>
       {!groups.length && <div className="hint"><FileText size={30}/><strong>还没有批注</strong>选中文字后添加标记，<br/>或框选图片和表格。</div>}
       {groups.map(([title,notes]) => <details open key={title}>
         <summary><ChevronRight/>{title}<small>{notes.length}</small></summary>

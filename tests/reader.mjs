@@ -60,19 +60,25 @@ try {
   const after = await coords()
   assert.ok(before.every((n,i) => Math.abs(n - after[i]) < 0.001))
   assert.ok(await win.locator('.paper').count() < 15)
-  for (const ext of ['md','tsv','json']) {
+  await win.getByTitle('思维导图').click()
+  await win.locator('.map-node[data-kind="note"]').click()
+  await sheet.locator('.mark.active').first().waitFor()
+  for (const ext of ['md','tsv','json','html','opml']) {
     await app.evaluate(({dialog}, output) => {
       dialog.showSaveDialog = async () => ({canceled:false,filePath:output})
     },join(profile,'test.'+ext))
     await win.locator('.menu-wrap > button').click()
-    await win.getByText(({md:'Markdown 笔记',tsv:'Anki TSV',json:'备份全部笔记'})[ext],{exact:true}).click()
+    await win.getByText(({md:'Markdown 笔记',tsv:'Anki TSV',json:'备份全部笔记',
+      html:'HTML 笔记',opml:'OPML 大纲'})[ext],{exact:true}).click()
     await win.locator('.veil').waitFor({state:'hidden'})
   }
   assert.ok(readFileSync(join(profile,'test.md'),'utf8').includes(`第 ${page} 页`))
   assert.equal(readFileSync(join(profile,'test.tsv'),'utf8').trim().split('\n').at(-1).split('\t').length,3)
   const backup = JSON.parse(readFileSync(join(profile,'test.json'),'utf8'))
   assert.deepEqual(backup.books[0].bookmarks,[page])
-  console.log('已核对文档、标记和三种导出', executablePath ? '打包版' : '开发版')
+  assert.match(readFileSync(join(profile,'test.html'),'utf8'),/<article /)
+  assert.match(readFileSync(join(profile,'test.opml'),'utf8'),/<opml version="2.0">/)
+  console.log('已核对文档、标记和五种导出', executablePath ? '打包版' : '开发版')
 
   const term = process.env.FOLIA_TEST_QUERY
   if (term) {
@@ -159,7 +165,19 @@ try {
     assert.equal(await reopened.locator('.navigation').count(),1)
     assert.equal(await reopened.locator('.navigation .entry').count(),initialEntries)
     assert.equal(await reopened.locator('.card').count(),1)
-    console.log('来回拖入两份 PDF，目录和笔记独立',initialEntries)
+    await reopened.getByTitle('双文档并排').click()
+    const right = reopened.locator('.pane[data-slot="1"]')
+    await right.getByTitle('书库').click()
+    await right.locator('.shelf-item').filter({hasText:backup.books[0].name.replace(/\.pdf$/i,'')}).first().click()
+    await right.getByText(/另一栏已打开/).waitFor()
+    await right.getByTitle('书库').click()
+    await right.locator('.shelf-item').last().click()
+    await right.locator('canvas[data-rendered]').first().waitFor()
+    assert.equal(await right.locator('.mark').count(),0)
+    assert.equal(await reopened.locator('.pane[data-slot="0"] form input').inputValue(),String(page))
+    await right.getByTitle('关闭右侧文档').click()
+    await right.waitFor({state:'detached'})
+    console.log('来回拖入两份 PDF，目录和笔记独立，书库与并排通过',initialEntries)
   }
   assert.deepEqual(errors,[])
   assert.ok(readdirSync(join(profile,'notes')).some(f=>f.endsWith('.pdfnotes.json')))

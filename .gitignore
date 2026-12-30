@@ -8,6 +8,7 @@ public/licenses/
 *.log
 *.pdfnotes.json*
 *.[pP][dD][fF]
+*.[eE][pP][uU][bB]
 *.tsbuildinfo
 .env*
 .DS_Store

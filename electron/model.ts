@@ -17,6 +17,7 @@ export interface Note {
   createdAt: string
   updatedAt: string
   image?: string
+  anchor?: [number, number]
 }
 export interface Book {
   version: 1
@@ -29,18 +30,33 @@ export interface Book {
   notes: Note[]
 }
 export type Theme = 'light' | 'dark'
-export type Format = 'md' | 'tsv' | 'json'
+export type Format = 'md' | 'tsv' | 'json' | 'opml' | 'html'
+export type Slot = 0 | 1
+export interface ShelfItem {
+  id: string
+  name: string
+  total: number
+  page: number
+  offset: number
+  opened: number
+  count: number
+  cover?: string
+  missing?: boolean
+}
+export interface MergeResult { count: number; books: Book[] }
 export interface Opened { book: Book; data: Uint8Array; recovered: boolean }
 export interface Bridge {
   theme(): Promise<Theme>
   setTheme(value: Theme): Promise<void>
-  open(mode: 'choose' | 'last'): Promise<Opened | null>
-  dropped(file: File): Promise<Opened>
-  activate(id: string, total: number): Promise<Book | undefined>
-  save(book: Book): Promise<void>
-  saveOnExit(book: Book): boolean
-  exportFile(format: Format): Promise<boolean>
-  importFile(): Promise<{count: number, book?: Book} | null>
+  open(slot: Slot, mode: 'choose' | 'last' | 'recent', id?: string): Promise<Opened | null>
+  dropped(slot: Slot, file: File): Promise<Opened>
+  activate(slot: Slot, id: string, total: number, cover?: string): Promise<Book | undefined>
+  release(slot: Slot): Promise<void>
+  shelf(): Promise<ShelfItem[]>
+  save(slot: Slot, book: Book): Promise<void>
+  saveOnExit(slot: Slot, book: Book): boolean
+  exportFile(slot: Slot, format: Format, chapters: import('./outline').Chapter[]): Promise<boolean>
+  importFile(): Promise<MergeResult | null>
 }
 export function newBook(id: string, name: string): Book {
   return { version: 1, id, name, page: 1, offset: 0, zoom: 1, bookmarks: [], notes: [] }
@@ -51,6 +67,8 @@ const validTime = (t: string) => typeof t === 'string' && Number.isFinite(Date.p
 function validNote(n: Note) {
   return n && typeof n.id === 'string' && /^[\w-]{1,100}$/.test(n.id) &&
     typeof n.kind === 'string' && Object.hasOwn(labels, n.kind) && pageNumber(n.page) &&
+    (n.anchor === undefined || (Array.isArray(n.anchor) && n.anchor.length === 2 &&
+      n.anchor.every(Number.isSafeInteger) && n.anchor[0] >= 0 && n.anchor[1] > n.anchor[0])) &&
     typeof n.quote === 'string' && typeof n.body === 'string' && colors.includes(n.color) &&
     validTime(n.createdAt) && validTime(n.updatedAt) &&
     Array.isArray(n.rects) && n.rects.length > 0 &&
@@ -72,6 +90,7 @@ export function validate(book: Book, id?: string): Book {
 }
 export function ordered(notes: Note[]) {
   return [...notes].sort((a, b) => a.page - b.page ||
+    (a.anchor && b.anchor ? a.anchor[0] - b.anchor[0] : 0) ||
     Math.max(b.rects[0][1], b.rects[0][3]) - Math.max(a.rects[0][1], a.rects[0][3]) ||
     a.rects[0][0] - b.rects[0][0])
 }

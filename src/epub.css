@@ -1,0 +1,39 @@
+.epub-reader { padding:20px clamp(8px,1vw,20px); scrollbar-gutter:stable }
+.epub-sheet {
+  margin:0 auto; max-width:810px; padding:28px clamp(20px,5vw,74px) 32px; min-height:100%;
+  border-radius:4px; background:var(--paper); box-shadow:0 2px 8px var(--shadow);
+  display:flex; flex-direction:column
+}
+.epub-head,.epub-steps {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; color:var(--teal)
+}
+.epub-head { padding-bottom:12px; font-size:13px; border-bottom:1px solid var(--line) }
+.epub-head span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.epub-head small { flex:none }
+.epub-content { position:relative; margin:25px 0; flex:1 }
+.epub-body {
+  display:flow-root; line-height:1.95; user-select:text; overflow-wrap:anywhere; cursor:text;
+  font-family:Georgia,"Noto Serif SC","SimSun",serif
+}
+.epub-body ::selection,.epub-body::selection { background:#21ae8e55 }
+.epub-body :is(h1,h2,h3,h4,h5,h6) { font-family:"Segoe UI","Microsoft YaHei UI",sans-serif; line-height:1.5; margin:1.1em 0 .6em }
+.epub-body h1 { font-size:1.8em }
+.epub-body h2 { font-size:1.35em; color:var(--teal) }
+.epub-body h3 { font-size:1.15em }
+.epub-body :first-child { margin-top:0 }
+.epub-body p { margin:0 0 1em }
+.epub-body span { color:inherit; font-weight:inherit }
+.epub-body img { display:block; max-width:100%; height:auto; margin:1em auto; border-radius:3px }
+.epub-body figure { margin:1em 0 }
+.epub-body figcaption { font-size:.85em; text-align:center; color:var(--soft) }
+.epub-body blockquote { padding:.4em 1em; border-left-color:var(--teal); background:var(--light) }
+.epub-body pre { white-space:pre-wrap }
+.epub-body table { width:100%; border-collapse:collapse; table-layout:fixed }
+.epub-body :is(td,th) { border:1px solid var(--line); padding:.35em }
+.epub-content .mark { mix-blend-mode:normal }
+.epub-content .mark.highlight { opacity:.42 }
+.epub-content .mark.active { outline-color:var(--teal) }
+.epub-steps { padding-top:16px; border-top:1px solid var(--line) }
+@media (max-width:1050px) {
+  .epub-sheet { padding:20px }
+}
