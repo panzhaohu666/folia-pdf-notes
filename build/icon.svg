@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+ <defs>
+  <linearGradient id="leaf" x1="0" y1="0" x2=".9" y2="1">
+   <stop stop-color="#29ac94"/><stop offset="1" stop-color="#006457"/>
+  </linearGradient>
+ </defs>
+ <rect x="6" y="6" width="244" height="244" rx="59" fill="url(#leaf)"/>
+ <path d="M49 72Q87 60 123 84V211Q93 194 49 199Z" fill="#a7e5d5"/>
+ <path d="M207 72Q169 60 133 84V211Q163 194 207 199Z" fill="#92daca"/>
+ <path d="M46 59Q87 53 122 78V195Q89 172 46 177Z" fill="#fffdf6"/>
+ <path d="M134 78Q169 53 210 59V177Q167 172 134 195Z" fill="#fffdf6"/>
+ <path d="M159 63Q174 57 190 56V137L175 126L159 142Z" fill="#ffb844"/>
+ <path d="M63 97Q85 97 104 108M63 120Q85 120 104 131" stroke="#50b49f" stroke-width="9" fill="none" stroke-linecap="round"/>
+</svg>

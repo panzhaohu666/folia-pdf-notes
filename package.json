@@ -1,0 +1,60 @@
+{
+  "name": "folia-pdf-notes",
+  "productName": "页笺",
+  "version": "0.1.0",
+  "private": true,
+  "description": "页笺 · 离线 PDF 阅读与批注",
+  "author": "Folia contributors",
+  "license": "MIT",
+  "main": "desktop/main.js",
+  "scripts": {
+    "dev": "npm run prepare:app && node scripts/dev.mjs",
+    "prepare:app": "tsc -p tsconfig.main.json && node scripts/resources.mjs",
+    "check": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit",
+    "test": "tsc -p tsconfig.main.json && node --test --test-isolation=none tests/*.test.cjs",
+    "test:ui": "node tests/reader.mjs",
+    "compile": "npm run prepare:app && tsc --noEmit && vite build",
+    "build": "npm run compile && electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "org.folia.pdfnotes",
+    "artifactName": "Folia-Setup-${version}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "desktop/**/*.js",
+      "!**/*.pdf",
+      "!**/*.pdfnotes.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico",
+      "executableName": "Folia"
+    },
+    "nsis": {
+      "oneClick": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "页笺 Folia",
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "devDependencies": {
+    "@types/markdown-it": "14.2.0",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "lucide-react": "1.97.0",
+    "markdown-it": "14.5.0",
+    "pdfjs-dist": "6.5.438",
+    "playwright-core": "1.66.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}

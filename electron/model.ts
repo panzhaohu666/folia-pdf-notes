@@ -1,0 +1,94 @@
+export const colors = ['#FFCF52', '#5BD6AD', '#79B6FF', '#B7A0FA', '#FF8E91'] as const
+export type Color = typeof colors[number]
+export const labels = {
+  highlight: '高亮', underline: '下划线', strike: '删除线', wave: '波浪线',
+  box: '框选', note: '文字批注',
+}
+export type Kind = keyof typeof labels
+export type Rect = [number, number, number, number]
+export interface Note {
+  id: string
+  kind: Kind
+  page: number
+  rects: Rect[]
+  quote: string
+  body: string
+  color: Color
+  createdAt: string
+  updatedAt: string
+  image?: string
+}
+export interface Book {
+  version: 1
+  id: string
+  name: string
+  page: number
+  offset: number
+  zoom: number
+  bookmarks: number[]
+  notes: Note[]
+}
+export type Theme = 'light' | 'dark'
+export type Format = 'md' | 'tsv' | 'json'
+export interface Opened { book: Book; data: Uint8Array; recovered: boolean }
+export interface Bridge {
+  theme(): Promise<Theme>
+  setTheme(value: Theme): Promise<void>
+  open(mode: 'choose' | 'last'): Promise<Opened | null>
+  dropped(file: File): Promise<Opened>
+  activate(id: string): Promise<void>
+  save(book: Book): Promise<void>
+  saveOnExit(book: Book): boolean
+  exportFile(format: Format): Promise<boolean>
+  importFile(): Promise<{count: number, book?: Book} | null>
+}
+export function newBook(id: string, name: string): Book {
+  return { version: 1, id, name, page: 1, offset: 0, zoom: 1.25, bookmarks: [], notes: [] }
+}
+
+const pageNumber = (n: number) => Number.isSafeInteger(n) && n > 0
+const validTime = (t: string) => typeof t === 'string' && Number.isFinite(Date.parse(t))
+function validNote(n: Note) {
+  return n && typeof n.id === 'string' && /^[\w-]{1,100}$/.test(n.id) &&
+    typeof n.kind === 'string' && Object.hasOwn(labels, n.kind) && pageNumber(n.page) &&
+    typeof n.quote === 'string' && typeof n.body === 'string' && colors.includes(n.color) &&
+    validTime(n.createdAt) && validTime(n.updatedAt) &&
+    Array.isArray(n.rects) && n.rects.length > 0 &&
+    n.rects.every(r => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite)) &&
+    (n.image === undefined || (typeof n.image === 'string' &&
+      /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(n.image)))
+}
+export function validate(book: Book, id?: string): Book {
+  if (!book || book.version !== 1 || typeof book.id !== 'string' || !/^[a-f0-9]{64}$/.test(book.id) ||
+    (id && id !== book.id) || typeof book.name !== 'string' || !pageNumber(book.page) ||
+    !Number.isFinite(book.offset) || book.offset < 0 || book.offset > 1 ||
+    !Number.isFinite(book.zoom) || book.zoom < 0.4 || book.zoom > 4 ||
+    !Array.isArray(book.bookmarks) || !book.bookmarks.every(pageNumber) ||
+    !Array.isArray(book.notes) || !book.notes.every(validNote) ||
+    new Set(book.notes.map(n => n.id)).size !== book.notes.length) {
+    throw new Error('笔记格式不正确，已停止写入')
+  }
+  return book
+}
+export function ordered(notes: Note[]) {
+  return [...notes].sort((a, b) => a.page - b.page ||
+    Math.max(b.rects[0][1], b.rects[0][3]) - Math.max(a.rects[0][1], a.rects[0][3]) ||
+    a.rects[0][0] - b.rects[0][0])
+}
+
+const htmlText = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;').replace(/\t/g, ' ').replace(/\r\n?|\n/g, '<br>')
+export function exportNotes(book: Book, format: 'md' | 'tsv') {
+  const notes = ordered(book.notes)
+  if (format === 'tsv') {
+    return ['#separator:tab', '#html:true', ...notes.map(n => {
+      const image = n.image ? `<br><img src="${n.image}">` : ''
+      return `${htmlText(n.quote || labels[n.kind])}${image}\t${htmlText(n.body || labels[n.kind])}\t${n.page}`
+    })].join('\r\n') + '\r\n'
+  }
+  return '# ' + book.name + '\n\n' + notes.map(n => {
+    const quote = n.quote.replace(/\r?\n/g, '\n> ')
+    const image = n.image ? `\n\n![第 ${n.page} 页摘录](${n.image})` : ''
+    return `## 第 ${n.page} 页 · ${labels[n.kind]}\n\n> ${quote}${image}\n\n${n.body}\n`
+  }).join('\n')
+}
