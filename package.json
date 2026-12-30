@@ -1,9 +1,9 @@
 {
   "name": "folia-pdf-notes",
   "productName": "页笺",
-  "version": "0.1.1",
+  "version": "0.3.0",
   "private": true,
-  "description": "页笺 · 离线 PDF 阅读与批注",
+  "description": "页笺 · PDF 与 EPUB 离线阅读、批注和复习",
   "author": "Folia contributors",
   "license": "MIT",
   "repository": "github:panzhaohu666/folia-pdf-notes",
