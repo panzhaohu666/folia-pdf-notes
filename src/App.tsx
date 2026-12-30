@@ -91,6 +91,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
   const [doc, setDoc] = useState<Doc>()
   const [book, setBook] = useState<Book>()
   const [shelf, setShelf] = useState<ShelfItem[]>()
+  const [original,setOriginal]=useState(false)
   const [map, setMap] = useState(false)
   const [target, setTarget] = useState<Location>({page:1})
   const [left,setLeft] = useState(true)
@@ -245,6 +246,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
       setDrawing(false)
       setWriting(false)
       setTarget({page:b.page,offset:b.offset})
+      setOriginal(false)
       setDoc(next)
       update(b)
       if (!slot) document.title = b.name + '  ·  页笺 Folia'
@@ -440,6 +442,8 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
           zoom(width / doc.pages[book.page-1].getViewport({scale:96/72}).width)
         }}><Maximize/></button>}
         <div className="grow"/>
+        {doc.kind==='epub' && <button title="原书样式" aria-pressed={original} className={original?'on':''}
+          onClick={()=>{setSelection(undefined);setOriginal(!original)}}><BookOpen/><span>原书样式</span></button>}
         <button title="选择文字" className={!drawing&&!writing?'on':''} onClick={() => {setWriting(false);setDrawing(false)}}><MousePointer2/></button>
         {doc.kind === 'pdf' && <button title="框选摘录" className={drawing?'on':''} onClick={() => {setWriting(false); setDrawing(!drawing); setSelection(undefined)}}><Scan/><span>框选</span></button>}
         {doc.kind === 'pdf' && <button title="手写" className={writing?'on':''} onClick={()=>{
@@ -467,7 +471,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
         {doc.kind === 'pdf' ? <Reader doc={doc} zoom={book.zoom} target={target} notes={book.notes} active={active}
           pen={writing ? {color:inkColor,width,commit:commitInk} : undefined}
           drawing={drawing} onPosition={position} onZoom={zoom} onSelect={select} onPick={pick} onError={say}/> :
-          <EpubReader doc={doc} go={go} zoom={book.zoom} target={target} notes={book.notes} active={active}
+          <EpubReader original={original} doc={doc} go={go} zoom={book.zoom} target={target} notes={book.notes} active={active}
             drawing={false} onPosition={position} onZoom={zoom} onSelect={select} onPick={pick} onError={say}/>}
         {right && <Notes book={book} chapters={doc.chapters} active={active}
           jump={jump} edit={setEditing} remove={remove}

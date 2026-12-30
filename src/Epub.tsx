@@ -8,6 +8,7 @@ import { selectedParts, epubSegment } from './selection'
 import { notesAt, type Note } from '../electron/model'
 import type { Props } from './Reader'
 import { plain, type Chapter, type Hit, type Location } from './pdf'
+import { bookStyles } from './epubStyle'
 import './epub.css'
 
 type Anchor = [number, number]
@@ -17,7 +18,7 @@ export type EpubDocument = {
   pages: { pageNumber: number; path: string }[]
   cover?: string
   text(page: number): Promise<string>
-  content(page: number): Promise<DocumentFragment>
+  content(page: number, original:boolean): Promise<DocumentFragment>
   destroy(): void
 }
 
@@ -32,10 +33,19 @@ const elements = new Set(('h1 h2 h3 h4 h5 h6 p span br hr b i del u s em strong 
   'blockquote ol ul li dl dt dd ruby rt rp section figure figcaption table thead tbody tfoot tr td th caption').split(' '))
 const skip = new Set('head script style title template noscript object iframe embed audio video canvas'.split(' '))
 
-function chapterFragment(raw: string, path: string) {
+async function chapterFragment(raw:string,path:string,css?:(file:string)=>Promise<string>) {
   // template 的内容始终留在无浏览上下文的文档中。只复制正文白名单结构及文本，不复制脚本、属性或样式。
   const source = document.createElement('template')
   source.innerHTML = raw
+  const sheets:string[]=[]
+  if(css) for(const node of source.content.querySelectorAll('style,link[rel~="stylesheet"]')) {
+    if(node.localName==='style') sheets.push(node.textContent??'')
+    else {
+      const file=localPath(node.getAttribute('href')??'',path)
+      if(file) sheets.push(await css(file))
+    }
+  }
+  const apply=css?bookStyles(source.content,sheets):undefined
   const output = document.createDocumentFragment()
   function copy(from: Node, to: Node) {
     if (from.nodeType === Node.TEXT_NODE) {
@@ -54,6 +64,7 @@ function chapterFragment(raw: string, path: string) {
       return
     }
     const parent = elements.has(tag) ? to.appendChild(document.createElement(tag)) : to
+    if (parent!==to && parent instanceof HTMLElement) apply?.(from,parent)
     for (const child of from.childNodes) copy(child, parent)
   }
   for (const child of source.content.childNodes) copy(child, output)
@@ -128,15 +139,21 @@ export async function loadEpub(data: Uint8Array): Promise<EpubDocument> {
         if (blob) cover = await thumbnail(blob)
       } catch (error) { console.warn('EPUB 封面不可用', error) }
     }
-    async function fragment(page: number) {
+    const styles=new Map<string,Promise<string>>()
+    function css(file:string) {
+      if(types.get(file)!=='text/css') return Promise.resolve('')
+      if(!styles.has(file)) styles.set(file,read(file).catch(()=>''))
+      return styles.get(file)!
+    }
+    async function fragment(page:number,original=false) {
       const path = pages[page - 1].path
-      return chapterFragment(await read(path), path)
+      return chapterFragment(await read(path), path, original?css:undefined)
     }
     return {
       kind:'epub', pages, chapters, cover,
       async text(page) { return (await fragment(page)).textContent || '' },
-      async content(page) {
-        const root = await fragment(page)
+      async content(page,original) {
+        const root = await fragment(page,original)
         for (const image of root.querySelectorAll('img')) {
           try {
             const blob = await imageFile(image.dataset.path!)
@@ -208,13 +225,13 @@ function project(body: HTMLElement, notes: Note[], target: Location) {
   return { marks, top }
 }
 
-type ReaderProps = Omit<Props,'doc'> & { doc: EpubDocument; go?(to:Location):void }
+type ReaderProps = Omit<Props,'doc'> & { doc: EpubDocument; original:boolean; go?(to:Location):void }
 export function EpubReader(props:ReaderProps) {
   // 从目标章节开始，滚到下一节时追加正文。已加载的文字留在同一选择范围内。
   return <Flow key={props.target.page} {...props}/>
 }
 
-function Flow({doc,target,notes,zoom,active,go,onZoom,onPosition,onPick,onSelect}:ReaderProps) {
+function Flow({doc,original,target,notes,zoom,active,go,onZoom,onPosition,onPick,onSelect}:ReaderProps) {
   const scroller=useRef<HTMLDivElement>(null)
   const [end,setEnd]=useState(Math.min(doc.pages.length,target.page+1))
   const [loaded,setLoaded]=useState(0)
@@ -279,7 +296,7 @@ function Flow({doc,target,notes,zoom,active,go,onZoom,onPosition,onPick,onSelect
       if(result) onSelect(result)
     }}>
     {doc.pages.slice(target.page-1,end).map(({pageNumber})=>
-      <ChapterBody key={pageNumber} doc={doc} page={pageNumber} zoom={zoom} go={go}
+      <ChapterBody key={pageNumber} doc={doc} original={original} page={pageNumber} zoom={zoom} go={go}
         ready={()=>setLoaded(n=>n+1)}/>)}
     {marks.map(({note,...style},i)=>note ?
       <div key={i} data-note={note.id} className={`mark ${note.kind} ${note.id===active?'active':''}`}
@@ -288,18 +305,19 @@ function Flow({doc,target,notes,zoom,active,go,onZoom,onPosition,onPick,onSelect
   </div>
 }
 
-function ChapterBody({doc,page,zoom,go,ready}:Pick<ReaderProps,'doc'|'zoom'|'go'> & {page:number; ready():void}) {
+function ChapterBody({doc,original,page,zoom,go,ready}:Pick<ReaderProps,'doc'|'original'|'zoom'|'go'> & {page:number; ready():void}) {
   const body=useRef<HTMLDivElement>(null)
   const [status,setStatus]=useState('载入章节…')
   useEffect(()=>{
     let stopped=false
-    doc.content(page).then(fragment=>{
+    setStatus('载入章节…')
+    doc.content(page,original).then(fragment=>{
       if(!stopped){body.current!.replaceChildren(fragment);setStatus('')}
     }).catch(e=>{
       if(!stopped) setStatus('章节加载失败 · '+String(e))
     }).finally(()=>{if(!stopped) ready()})
     return ()=>{stopped=true}
-  },[doc,page])
+  },[doc,page,original])
   const title=doc.chapters.findLast(c=>c.page<=page)?.title
   return <div className="epub-sheet" data-page={page} data-ready={status==='载入章节…'?undefined:'true'}>
     <div className="epub-head"><span>{title}</span><small>{page} / {doc.pages.length}</small></div>

@@ -20,7 +20,7 @@ with ZipFile(root/'coast.epub','w') as z:
     z.write(root/'cover.png','cover.png',compress_type=ZIP_DEFLATED)
     z.writestr('book.css','h1 { color:#994830; letter-spacing:2px } .intro {font-weight:bold; color:#156950 } .bad { position:fixed; background-image:url(https://example.invalid/never) }')
     for num,head,txt in [('one','风与海岸','站在海边，最先告诉我们方向的是风。白天，陆地升温比海洋快，近地层的空气从海上吹向陆地。'),('two','潮汐时刻表','石块之间有细小的潮池。观察潮位和风向，记录涨潮与退潮的时间。')]:
-        z.writestr(num+'.xhtml',f'''<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{head}</title><link rel="stylesheet" href="book.css"/><style>h2 {{color:#53769a}}</style></head><body><h1>{head}</h1><p class="intro">{txt}</p><p>一把指南针，一张方格纸，就能开始观察海陆风。把日期、温度、云量和风向依次写下来，隔一小时再记录一次。</p><h2>观察练习</h2><p>今天的练习是记录风向。把风吹来的方向标在纸上，看看它与岸线的夹角如何变化。</p><p style="font-style:italic">沿海岸线行走时，留意脚边的贝壳。</p><img src="cover.png" alt="海上日出"/></body></html>''')
+        z.writestr(num+'.xhtml',f'''<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{head}</title><link rel="stylesheet" href="book.css"/><style>h2 {{color:#53769a}}</style></head><body><h1>{head}</h1><p class="intro bad">{txt}</p><p>一把指南针，一张方格纸，就能开始观察海陆风。把日期、温度、云量和风向依次写下来，隔一小时再记录一次。</p><h2>观察练习</h2><p>今天的练习是记录风向。把风吹来的方向标在纸上，看看它与岸线的夹角如何变化。</p><p style="font-style:italic">沿海岸线行走时，留意脚边的贝壳。</p><img src="cover.png" alt="海上日出"/></body></html>''')
 doc=pdf.open()
 for i,title in enumerate(['网络分层与协议','数据的封装与传输','地址与路由']):
     p=doc.new_page(width=540,height=780)
