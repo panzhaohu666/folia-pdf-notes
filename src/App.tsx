@@ -323,12 +323,16 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
     setTab('search')
     requestAnimationFrame(() => root.current?.querySelector<HTMLInputElement>('.search-box input')?.focus())
   }
-  async function transfer(format?:Format) {
+  async function transfer(format?:Format|'pdf') {
     setMenu(false)
     setBusy(true)
     try {
       await flushAll()
-      if (format) {
+      if(format==='pdf' && doc?.kind==='pdf' && book) {
+        const {annotatedPdf}=await import('./pdfExport')
+        const bytes=await annotatedPdf(doc,book,()=>bridge.confirmPdf())
+        if(bytes && await bridge.savePdf(slot,book.id,bytes)) say('已另存带批注的 PDF')
+      } else if (format && format!=='pdf') {
         if (await bridge.exportFile(slot,format,doc?.chapters ?? [])) say('导出完成')
       } else {
         const result = await bridge.importFile()
@@ -396,6 +400,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
       <div className="menu-wrap">
         <button className="primary" onClick={() => setMenu(!menu)}><Download/>导出<ChevronDown/></button>
         {menu && <div className="menu">
+          {doc?.kind==='pdf' && <button disabled={!book?.notes.length} onClick={()=>transfer('pdf')}><FileText/>带批注的 PDF</button>}
           <button disabled={!book} onClick={() => transfer('md')}><FileText/>Markdown 笔记</button>
           <button disabled={!book} onClick={() => transfer('tsv')}><Table2/>Anki TSV</button>
           <button disabled={!book} onClick={() => transfer('html')}><FileCode2/>HTML 笔记</button>

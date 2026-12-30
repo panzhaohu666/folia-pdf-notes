@@ -47,7 +47,9 @@
     }
   },
   "overrides": {
-    "epubjs": { "@xmldom/xmldom": "0.8.15" }
+    "epubjs": {
+      "@xmldom/xmldom": "0.8.15"
+    }
   },
   "devDependencies": {
     "@types/markdown-it": "14.2.0",
@@ -59,6 +61,7 @@
     "epubjs": "0.3.93",
     "lucide-react": "1.97.0",
     "markdown-it": "14.5.0",
+    "pdf-lib": "1.17.1",
     "pdfjs-dist": "6.5.438",
     "playwright-core": "1.66.1",
     "react": "19.3.1",

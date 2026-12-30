@@ -66,6 +66,8 @@ export interface Bridge {
   save(slot: Slot, book: Book): Promise<void>
   saveOnExit(slot: Slot, book: Book): boolean
   exportFile(slot: Slot, format: Format, chapters: import('./outline').Chapter[]): Promise<boolean>
+  confirmPdf(): Promise<boolean>
+  savePdf(slot:Slot, id:string, bytes:Uint8Array):Promise<boolean>
   importFile(): Promise<MergeResult | null>
   sync(config:DavConfig): Promise<MergeResult>
   recognize(config:OcrConfig,image:string): Promise<string>

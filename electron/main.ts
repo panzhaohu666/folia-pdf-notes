@@ -142,6 +142,26 @@ function handleFiles() {
     await writeFile(result.filePath, data, 'utf8')
     return true
   })
+  ipcMain.handle('confirm-pdf',async ()=> {
+    const result=await dialog.showMessageBox(window,{type:'warning',title:'确认导出副本',
+      message:'此文档包含表单或签名。导出副本会使签名失效，表单可能丢失或无法编辑。原件保持不变。',
+      buttons:['取消','继续导出'],defaultId:0,cancelId:0})
+    return result.response===1
+  })
+  ipcMain.handle('save-pdf',async (_,slot:Slot,id:string,bytes:Uint8Array)=>{
+    if (!current.has(slot)||current.get(slot)!==id||!(bytes instanceof Uint8Array)||
+      Buffer.from(bytes.subarray(0,5)).toString()!=='%PDF-') throw Error('无效的 PDF 导出')
+    const name=basename(shelf.path(id)).replace(/\.pdf$/i,'')
+    const result=await dialog.showSaveDialog(window,{defaultPath:name+'-批注.pdf',filters:[{name:'PDF 文档',extensions:['pdf']}]})
+    if(result.canceled || !result.filePath) return false
+    if(extname(result.filePath).toLowerCase()!=='.pdf') throw Error('请使用 .pdf 扩展名')
+    try {await writeFile(result.filePath,bytes,{flag:'wx',flush:true})}
+    catch(e){
+      if((e as NodeJS.ErrnoException).code==='EEXIST') throw Error('不能覆盖原件或已有文件，请另选新文件名')
+      throw e
+    }
+    return true
+  })
   ipcMain.handle('import', async () => {
     const result = await dialog.showOpenDialog(window, {
       properties: ['openFile'], filters: [{ name: '页笺备份', extensions: ['json'] }]
