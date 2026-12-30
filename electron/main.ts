@@ -9,6 +9,7 @@ import { type Book, type Theme, type Format, type Slot, exportNotes, validate } 
 import { type Chapter, exportOutline } from './outline'
 import { Shelf } from './shelf'
 import { metadata } from './backup'
+import { indexFile } from './ocrIndex'
 import { apiOcr, checkWebDav, syncWebDav } from './services'
 import { windowsOcr, ocrLanguages } from './windowsOcr'
 import type { DavConfig, OcrConfig } from './model'
@@ -69,6 +70,11 @@ function handleFiles() {
     } finally { syncing = false }
   })
   ipcMain.handle('languages',()=>ocrLanguages())
+  ipcMain.handle('ocr-index',(_,id:string,data)=>{
+    const total=pageCounts.get(id)
+    if(!total||![...current.values()].includes(id)) throw Error('请重新打开文档')
+    return indexFile(root,id,total,data)
+  })
   ipcMain.handle('recognize',(_,config:OcrConfig,image:string)=>{
     if (!config || config.mode === 'off') throw Error('请先在设置中开启 OCR')
     if (typeof image !== 'string' || image.length > 16*1024*1024 ||

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { EpubDocument } from './Epub'
 import MarkdownIt from 'markdown-it'
 import { ScanText, Bookmark, BookOpen, ChevronRight, FileText, ListTree, MessageSquareText, Search, X, Pencil, Trash2 } from 'lucide-react'
-import { pageRange, colors, labels, ordered, type Book, type Color, type Note, type OcrConfig } from '../electron/model'
+import { pageRange, colors, labels, ordered, type Book, type Color, type Note, type OcrIndex, type OcrConfig } from '../electron/model'
 import { findHits, plain, type Chapter, type DocumentView, type Hit, type Location } from './pdf'
 
 const markdown = new MarkdownIt({ html: false, breaks: true, linkify: false }).disable(['link', 'image', 'autolink'])
@@ -16,6 +16,8 @@ export function Palette({ color, choose }: { color: Color, choose(c: Color): voi
 export type Tab = 'toc' | 'bookmarks' | 'search'
 interface NavigationProps {
   slot:number
+  ocr:OcrConfig
+  settings():void
   tab: Tab
   change(tab: Tab): void
   clearMatch(): void
@@ -24,7 +26,7 @@ interface NavigationProps {
   go(to: Location): void
   bookmark(page: number): void
 }
-export function Navigation({tab, change, clearMatch, doc, book, go, bookmark, slot}: NavigationProps) {
+export function Navigation({tab, change, clearMatch, doc, book, go, bookmark, slot, ocr, settings}: NavigationProps) {
   const [query, setQuery] = useState('')
   function updateQuery(value: string) {
     clearMatch()
@@ -37,6 +39,59 @@ export function Navigation({tab, change, clearMatch, doc, book, go, bookmark, sl
   const [selected, setSelected] = useState<Hit>()
   const cache = useRef(new Map<number, string>())
   const [folded, setFolded] = useState(new Set<number>())
+  const [index,setIndex]=useState<OcrIndex>({})
+  const [scanning,setScanning]=useState(0)
+  const [message,setMessage]=useState('')
+  const stop=useRef(false)
+  const indexed=Object.keys(index).length
+  useEffect(()=>{
+    if(doc.kind!=='pdf') return
+    let active=true
+    window.folia.ocrIndex(book.id).then(data=>{if(active)setIndex(data)})
+      .catch(()=>setMessage('缓存无法读取，请清除索引后重试'))
+    return ()=>{active=false;stop.current=true}
+  },[book.id,doc])
+  async function scan() {
+    if(doc.kind!=='pdf'||ocr.mode!=='windows') return
+    stop.current=false
+    setMessage('')
+    const result={...index}
+    try {
+      for(const page of doc.pages) {
+        if(stop.current) break
+        const p=page.pageNumber
+        if(p in result) continue
+        setScanning(p)
+        const data=await page.getTextContent()
+        if(data.items.some(i=>'str' in i&&i.str.trim())) continue
+        const view=page.getViewport({scale:1})
+        const viewport=page.getViewport({scale:Math.min(3,2200/Math.max(view.width,view.height))})
+        const canvas=document.createElement('canvas')
+        canvas.width=Math.ceil(viewport.width)
+        canvas.height=Math.ceil(viewport.height)
+        await page.render({canvas,viewport}).promise
+        if(stop.current) break
+        try {
+          result[p]=await window.folia.recognize(ocr,canvas.toDataURL())
+        } catch(e) {
+          if(e instanceof Error && e.message.includes('未识别到文字')) result[p]=''
+          else throw e
+        } finally {canvas.width=canvas.height=0}
+        if(stop.current) break
+        await window.folia.ocrIndex(book.id,result)
+      }
+      setMessage(stop.current?'已停止，已完成的页面会保留':Object.keys(result).length?'':'没有需要识别的图片页')
+    } catch(e) {setMessage(String(e).replace(/^.*Error:\s*/,''))}
+    finally {
+      try {setIndex(await window.folia.ocrIndex(book.id))}
+      catch {setMessage('缓存无法读取，请清除索引后重试')}
+      setScanning(0)
+    }
+  }
+  async function clearIndex() {
+    try {setIndex(await window.folia.ocrIndex(book.id,null));setMessage('')}
+    catch {setMessage('清除失败，请检查本机文件权限')}
+  }
   const current = doc.chapters.findLastIndex(c => c.page <= book.page)
   useEffect(() => {
     const term = plain(query)
@@ -68,6 +123,7 @@ export function Navigation({tab, change, clearMatch, doc, book, go, bookmark, sl
         }
         if (cancel) return
         if (text) found.push(...findHits(text, term, n))
+        else if(index[n]) found.push(...findHits(plain(index[n]),term,n).map(h=>({...h,ocr:true})))
         if (n % 12 === 0 || n === doc.pages.length || n === 1) {
           setHits(found.slice())
           setProgress(n)
@@ -76,8 +132,8 @@ export function Navigation({tab, change, clearMatch, doc, book, go, bookmark, sl
       }
     }, 260)
     return () => { cancel = true; clearTimeout(timer) }
-  }, [query, doc])
-  const jump = (hit: Hit) => { setSelected(hit); go({page:hit.page, hit}) }
+  }, [query, doc, index])
+  const jump = (hit: Hit) => { setSelected(hit); go({page:hit.page, hit:hit.ocr?undefined:hit}) }
   return <aside className="navigation">
     <div className="tabs">
       <button className={tab === 'toc' ? 'on' : ''} onClick={() => change('toc')}><BookOpen/>目录</button>
@@ -113,10 +169,18 @@ export function Navigation({tab, change, clearMatch, doc, book, go, bookmark, sl
           onChange={e => updateQuery(e.target.value)} onKeyDown={e => {
             if (e.key === 'Enter' && hits.length) jump(hits[(hits.indexOf(selected!) + 1) % hits.length])
           }}/>{query && <button title="清除" onClick={() => updateQuery('')}><X/></button>}</label>
+        {doc.kind==='pdf' && <div className="scan-index">
+          <small>扫描件 · {scanning?'正在识别 '+scanning+' / '+doc.pages.length:'已索引 '+indexed+' 页'}</small>
+          <div>{scanning?<button onClick={()=>{stop.current=true}}>停止识别</button>:
+            ocr.mode==='windows'?<button onClick={scan}>{indexed?'继续索引':'建立离线索引'}</button>:
+              <button onClick={settings}>配置离线 OCR</button>}
+            {!scanning && !!(indexed||message) && <button onClick={clearIndex}>清除索引</button>}</div>
+          {message && <small role="status">{message}</small>}
+        </div>}
         {query && <p className="result-count">{hits.length} 处匹配 {progress < doc.pages.length && `· 已搜索 ${progress} 页`}
           {failed > 0 && ` · ${failed} 页读取失败`}</p>}
         {hits.slice(0,limit).map((h,i) => <button key={i} className={`result ${h === selected ? 'current' : ''}`}
-          onClick={() => jump(h)}><small>第 {h.page} 页</small>
+          onClick={() => jump(h)}><small>第 {h.page} 页{h.ocr?' · OCR':''}</small>
           <span>{h.snippet.split(h.query).map((part,k) => <span key={k}>{!!k && <mark>{h.query}</mark>}{part}</span>)}</span>
         </button>)}
         {hits.length > limit && <button onClick={() => setLimit(limit + 100)}>显示更多</button>}

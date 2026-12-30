@@ -5,7 +5,7 @@ import type { Rect } from '../electron/model'
 GlobalWorkerOptions.workerSrc = worker
 export interface Chapter { title: string; page: number; depth: number }
 export interface DocumentView { kind: 'pdf'; pdf: PDFDocumentProxy; pages: PDFPageProxy[]; chapters: Chapter[] }
-export interface Hit { page: number; query: string; index: number; snippet: string }
+export interface Hit { page: number; query: string; index: number; snippet: string; ocr?:boolean }
 export interface Location { page: number; offset?: number; rect?: Rect; hit?: Hit; anchor?: [number, number] }
 
 export async function loadPdf(data: Uint8Array, ask:(wrong:boolean)=>Promise<string|null>): Promise<DocumentView> {

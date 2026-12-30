@@ -58,6 +58,7 @@ export interface MergeResult { count: number; books: Book[]; layouts?:Layouts }
 export interface DavConfig { url:string; username:string; password:string }
 export interface OcrConfig { mode:'off'|'windows'|'api'; url:string; key:string; language?:string }
 export interface Opened { book: Book; data: Uint8Array; recovered: boolean }
+export type OcrIndex=Record<number,string>
 export interface Bridge {
   theme(): Promise<Theme>
   setTheme(value: Theme): Promise<void>
@@ -76,6 +77,7 @@ export interface Bridge {
   checkDav(config:DavConfig):Promise<void>
   lastSync():Promise<string|undefined>
   languages():Promise<string[]>
+  ocrIndex(id:string,data?:OcrIndex|null):Promise<OcrIndex>
   recognize(config:OcrConfig,image:string): Promise<string>
 }
 export function newBook(id: string, name: string): Book {

@@ -1,0 +1,18 @@
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {indexFile}=require('../desktop/ocrIndex')
+const {Library}=require('../desktop/library')
+test('扫描件索引按书隔离、可清除、排除在备份之外，拒绝越界缓存',()=>{
+  fs.mkdirSync('.test-data',{recursive:true})
+  const dir=fs.mkdtempSync('.test-data/scan-'),id='b'.repeat(64),other='a'.repeat(64)
+  const data={1:'第一段',2:'第二段'}
+  indexFile(dir,id,2,data)
+  assert.deepEqual(indexFile(dir,id,2),data)
+  assert.deepEqual(indexFile(dir,other,2),{})
+  assert.throws(()=>indexFile(dir,id,2,{3:'越界'}))
+  assert.throws(()=>indexFile(dir,'../foo',2,{}))
+  assert.doesNotMatch(new Library(dir+'/notes').backup(),/第一段/)
+  indexFile(dir,id,2,null)
+  assert.deepEqual(indexFile(dir,id,2),{})
+})

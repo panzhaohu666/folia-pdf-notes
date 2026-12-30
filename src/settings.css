@@ -21,3 +21,7 @@
 .split .pen-bar { gap:5px; overflow:auto }
 .split .pen-bar>svg { display:none }
 @media(max-width:1050px) { .toolbar button span { display:none } }
+.scan-index { margin:12px 3px 8px; padding:10px; background:var(--light); border-radius:8px }
+.scan-index small { display:block; line-height:1.6; overflow-wrap:anywhere }
+.scan-index>div { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px }
+.scan-index button { color:var(--teal); font-size:12px; padding:3px 5px; height:auto }

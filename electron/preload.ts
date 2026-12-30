@@ -19,6 +19,7 @@ const api: Bridge = {
   checkDav:config=>ipcRenderer.invoke('check-dav',config),
   lastSync:()=>ipcRenderer.invoke('last-sync'),
   languages:()=>ipcRenderer.invoke('languages'),
+  ocrIndex:(id,data)=>ipcRenderer.invoke('ocr-index',id,data),
   recognize: (config,image) => ipcRenderer.invoke('recognize',config,image),
 }
 contextBridge.exposeInMainWorld('folia', api)

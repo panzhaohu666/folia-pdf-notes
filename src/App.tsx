@@ -459,6 +459,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
       </div>}
       <div className="workspace" key={book.id}>
         {left && <Navigation tab={tab} change={setTab} doc={doc} book={book} go={go} bookmark={bookmark} slot={slot}
+          ocr={ocr} settings={settings}
           clearMatch={() => {
             const position = latest.current
             if (target.hit && position) setTarget({page:position.page,offset:position.offset})
