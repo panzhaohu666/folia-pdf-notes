@@ -16,6 +16,8 @@ import { inkPreview, type Pen } from './Ink'
 import { Password, type Prompt } from './Password'
 import { Settings } from './Settings'
 
+import { editMarks } from '../electron/changes'
+
 const bridge = window.folia
 const tools = { highlight:Highlighter, underline:Underline, strike:Strikethrough, wave:Waves, note:SquarePen }
 const shortcuts: Partial<Record<Kind,string>> = {highlight:' (H)',underline:' (U)'}
@@ -166,7 +168,7 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
       if (history.current.length > 60) history.current.shift()
     }
     setUndoCount(history.current.length)
-    update({...b,...patch})
+    update(editMarks(b,patch))
   }
   function undo() {
     const previous = history.current.pop()

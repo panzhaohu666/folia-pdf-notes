@@ -108,3 +108,55 @@ test('可选 OCR 只发送选区，解析多行结果，拒绝明文外部地址
   await assert.rejects(apiOcr({...config,url:'http://example.invalid/ocr'},image),/HTTPS/)
   assert.equal(requests,1)
 })
+
+test('WebDAV 只读自检、删除传播与撤销恢复，未同步的书签及笔记不受影响',async t=>{
+  const {editMarks}=require('../desktop/changes')
+  const {checkWebDav}=require('../desktop/services')
+  let body,calls=0
+  const url=await local(t,(req,res,data)=>{
+    calls++
+    if(req.method==='PROPFIND') {
+      assert.equal(req.url,'/notes/')
+      assert.equal(req.headers.depth,'0')
+      res.writeHead(207)
+    }else if(req.method==='PUT') {body=data;res.writeHead(204)}
+    else {res.writeHead(body?200:404,{etag:'"a"'});res.end(body);return}
+    res.end()
+  })
+  const a=library(),b=library(),cfg={url,username:'',password:''}
+  await checkWebDav(cfg)
+  assert.equal(calls,1)
+  assert.equal(body,undefined)
+  const sync=lib=>syncWebDav(lib,cfg,new Map())
+  const original={...newBook(id,'旧书.pdf'),notes:[pen()],bookmarks:[1]}
+  a.save(original)
+  await sync(a)
+  b.save({...original,notes:[...original.notes,{...pen(),id:'other'}],bookmarks:[1,3]})
+  const deleted=editMarks(original,{notes:[],bookmarks:[]})
+  a.save(deleted)
+  await sync(a)
+  await sync(b)
+  await sync(a)
+  for(const lib of [a,b]){
+    const saved=lib.load(id,'').book
+    assert.deepEqual(saved.notes.map(n=>n.id),['other'])
+    assert.deepEqual(saved.bookmarks,[3])
+  }
+  const restored=editMarks(deleted,{notes:original.notes,bookmarks:[1]})
+  a.save(restored)
+  await sync(a)
+  await sync(b)
+  assert.deepEqual(b.load(id,'').book.bookmarks.sort(),[1,3])
+  assert.equal(b.load(id,'').book.notes.length,2)
+  b.save(deleted)
+  b.restore(JSON.stringify({version:1,books:[original]}))
+  assert.equal(b.load(id,'').book.notes.length,1)
+  assert.deepEqual(b.load(id,'').book.bookmarks,[1])
+})
+test('同步冲突包含文件名及服务器的修改时间，停止同步',async t=>{
+  const url=await local(t,(req,res)=>{
+    res.writeHead(req.method==='GET'?404:412,{'last-modified':'Thu, 01 Jan 2026 12:00:00 GMT'})
+    res.end()
+  })
+  await assert.rejects(syncWebDav(library(),{url,username:'',password:''},new Map()),/Folia-notes.json.*冲突.*2026.*重新同步/)
+})

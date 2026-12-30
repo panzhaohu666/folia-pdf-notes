@@ -16,6 +16,8 @@ const api: Bridge = {
   savePdf: (slot,id,bytes) => ipcRenderer.invoke('save-pdf',slot,id,bytes),
   importFile: () => ipcRenderer.invoke('import'),
   sync: config => ipcRenderer.invoke('sync',config),
+  checkDav:config=>ipcRenderer.invoke('check-dav',config),
+  lastSync:()=>ipcRenderer.invoke('last-sync'),
   recognize: (config,image) => ipcRenderer.invoke('recognize',config,image),
 }
 contextBridge.exposeInMainWorld('folia', api)

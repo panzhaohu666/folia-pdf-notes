@@ -7,6 +7,7 @@ export function atomicWrite(path: string, data: string) {
   renameSync(path + '.tmp', path)
 }
 const suffix = '.pdfnotes.json'
+import { mergeMarks } from './changes'
 
 function exceedsPageCount(book: Book, total: number) {
   return book.page > total || book.bookmarks.some(p => p > total) || book.notes.some(n => lastPage(n) > total)
@@ -88,17 +89,11 @@ export class Library {
     }
     const merged = books.map(incoming => {
       const local = this.load(incoming.id, incoming.name).book
-      const notes = new Map(local.notes.map(n => [n.id, n]))
-      for (const n of incoming.notes) {
-        const old = notes.get(n.id)
-        if (!old || Date.parse(n.updatedAt) > Date.parse(old.updatedAt)) notes.set(n.id, n)
-      }
       const hasLocal = existsSync(join(this.root, incoming.id + suffix))
       const newer = syncProgress && incoming.progressAt &&
         (!local.progressAt || Date.parse(incoming.progressAt) > Date.parse(local.progressAt))
       const progress = newer ? {page:incoming.page,offset:incoming.offset,progressAt:incoming.progressAt} : {}
-      return { ...(hasLocal ? local : incoming), ...progress, notes: [...notes.values()],
-        bookmarks: [...new Set([...local.bookmarks, ...incoming.bookmarks])] }
+      return { ...(hasLocal ? local : incoming), ...progress, ...mergeMarks(local,incoming,syncProgress) }
     })
     return merged
   }

@@ -33,6 +33,8 @@ export interface Book {
   page: number
   offset: number
   progressAt?: string
+  deletedNotes?: Record<string,string>
+  bookmarkChanges?: Record<string,{at:string; deleted:boolean}>
   zoom: number
   bookmarks: number[]
   notes: Note[]
@@ -71,6 +73,8 @@ export interface Bridge {
   savePdf(slot:Slot, id:string, bytes:Uint8Array):Promise<boolean>
   importFile(): Promise<MergeResult | null>
   sync(config:DavConfig): Promise<MergeResult>
+  checkDav(config:DavConfig):Promise<void>
+  lastSync():Promise<string|undefined>
   recognize(config:OcrConfig,image:string): Promise<string>
 }
 export function newBook(id: string, name: string): Book {
@@ -116,10 +120,18 @@ function validNote(n: Note) {
     (n.image === undefined || (typeof n.image === 'string' &&
       /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(n.image)))
 }
+function validChanges(book:Book) {
+  const {deletedNotes:d,bookmarkChanges:b}=book
+  return (d===undefined || (d && typeof d==='object' && !Array.isArray(d) &&
+    Object.entries(d).every(([id,time])=>/^[\w-]{1,100}$/.test(id)&&validTime(time)))) &&
+    (b===undefined || (b && typeof b==='object' && !Array.isArray(b) &&
+    Object.entries(b).every(([p,v])=>String(Number(p))===p && pageNumber(Number(p)) && v &&
+      validTime(v.at) && typeof v.deleted==='boolean')))
+}
 export function validate(book: Book, id?: string): Book {
   if (!book || book.version !== 1 || typeof book.id !== 'string' || !/^[a-f0-9]{64}$/.test(book.id) ||
     (id && id !== book.id) || typeof book.name !== 'string' || !pageNumber(book.page) ||
-    (book.progressAt !== undefined && !validTime(book.progressAt)) ||
+    (book.progressAt !== undefined && !validTime(book.progressAt)) || !validChanges(book) ||
     !Number.isFinite(book.offset) || book.offset < 0 || book.offset > 1 ||
     !Number.isFinite(book.zoom) || book.zoom < 0.4 || book.zoom > 4 ||
     !Array.isArray(book.bookmarks) || !book.bookmarks.every(pageNumber) ||

@@ -38,19 +38,38 @@ async function readText(response:Response,limit:number) {
 }
 async function failure(response:Response,action:string):Promise<never> {
   await response.body?.cancel()
-  if (response.status === 412) throw Error('远端文件已变化，同步冲突，请重新同步')
+  if ((response.status===412 || response.status===409) && action.includes('WebDAV')) {
+    const modified=Date.parse(response.headers.get('last-modified')??'')
+    const time=Number.isFinite(modified)?'远端修改于 '+new Date(modified).toLocaleString('zh-CN'):
+      '检测于 '+new Date().toLocaleString('zh-CN')
+    throw Error('远端 Folia-notes.json 同步冲突（'+time+'），已停止，请重新同步')
+  }
   throw Error(action + '失败（HTTP ' + response.status + '）')
 }
 
 const maxBackup = 128 * 1024 * 1024
-export async function syncWebDav(library:Library, config:DavConfig, counts:ReadonlyMap<string,number>) {
+function davConnection(config:DavConfig) {
   const url = endpoint(config.url)
-  url.pathname = url.pathname.replace(/\/*$/,'/') + 'Folia-notes.json'
+  url.pathname=url.pathname.replace(/\/*$/,'/')
   const headers = new Headers()
   if (config.username || config.password) {
     if (!config.username || config.username.includes(':')) throw Error('请填写有效的 WebDAV 用户名')
     headers.set('Authorization','Basic '+Buffer.from(config.username+':'+config.password).toString('base64'))
   }
+  return {url,headers}
+}
+
+export async function checkWebDav(config:DavConfig) {
+  const {url,headers}=davConnection(config)
+  headers.set('Depth','0')
+  const response=await request(url,{method:'PROPFIND',headers})
+  if(response.status!==207) return failure(response,'检查 WebDAV 目录')
+  await response.body?.cancel()
+}
+
+export async function syncWebDav(library:Library, config:DavConfig, counts:ReadonlyMap<string,number>) {
+  const {url,headers}=davConnection(config)
+  url.pathname+='Folia-notes.json'
   const response = await request(url,{method:'GET',headers})
   let raw:string | undefined
   if (response.status === 404) {

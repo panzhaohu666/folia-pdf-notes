@@ -16,15 +16,25 @@ export function Settings({ocr,setOcr,dav,setDav,sync,close}:Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [busy,setBusy] = useState(false)
   const [status,setStatus] = useState('')
+  const [lastSync,setLastSync]=useState<string>()
   useLayoutEffect(()=>{
+    void window.folia.lastSync().then(setLastSync)
     const node = ref.current!
     node.showModal()
     return ()=>node.close()
   },[])
-  async function run() {
+  async function run(check=false) {
     setBusy(true)
-    setStatus('正在合并笔记…')
-    try { setStatus('同步完成，共 ' + await sync() + ' 份文档') }
+    setStatus(check?'正在检查目录…':'正在合并笔记…')
+    try {
+      if(check) {
+        await window.folia.checkDav(dav)
+        setStatus('目录可访问，未测试写入')
+      } else {
+        setStatus('同步完成，共 ' + await sync() + ' 份文档')
+        setLastSync(await window.folia.lastSync())
+      }
+    }
     catch(e) {setStatus(e instanceof Error ? e.message.replace(/^.*?Error:\s*/,'') : '同步失败')}
     finally {setBusy(false)}
   }
@@ -52,7 +62,7 @@ export function Settings({ocr,setOcr,dav,setDav,sync,close}:Props) {
     </section>
     <section>
       <div className="service-row"><CloudSync/><strong>WebDAV 笔记同步</strong></div>
-      <p>手动合并服务器和本机的全部笔记、截图、书签与进度。目录需已存在，使用 Folia-notes.json，原书和本机路径不会上传。删除操作不传播。</p>
+      <p>手动合并服务器和本机的全部笔记、截图、书签与进度。目录需已存在，使用 Folia-notes.json，原书和本机路径不会上传。删除批注与书签也会同步。</p>
       <fieldset disabled={busy}>
         <label>目录地址<input type="url" placeholder="https://…/dav/notes/" value={dav.url}
           onChange={e=>update({url:e.target.value,password:''})}/></label>
@@ -60,10 +70,12 @@ export function Settings({ocr,setOcr,dav,setDav,sync,close}:Props) {
         <label>应用密码<input type="password" autoComplete="off" value={dav.password}
           onChange={e=>update({password:e.target.value})}/></label>
       </fieldset>
-      <div className="service-row"><span role="status">{status}</span><div className="grow"/>
-        <button className="primary" disabled={!dav.url.trim() || busy} onClick={run}><CloudSync/>立即同步</button>
+      <p role="status">{status}</p>
+      <div className="service-row"><small>最近同步　{lastSync?new Date(lastSync).toLocaleString('zh-CN'):'暂无'}</small><div className="grow"/>
+        <button disabled={!dav.url.trim()||busy} onClick={()=>run(true)}>检测连接</button>
+        <button className="primary" disabled={!dav.url.trim() || busy} onClick={()=>run()}><CloudSync/>立即同步</button>
       </div>
     </section>
-    <footer>设置即时生效，仅在本次运行中保留。重启后 OCR 关闭，地址和凭据清空。</footer>
+    <footer>仅保存最近同步时间。重启后 OCR 关闭，地址和凭据清空。</footer>
   </dialog>
 }

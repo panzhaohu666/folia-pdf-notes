@@ -9,7 +9,7 @@ import { type Book, type Theme, type Format, type Slot, exportNotes, validate } 
 import { type Chapter, exportOutline } from './outline'
 import { Shelf } from './shelf'
 import { metadata } from './backup'
-import { apiOcr, syncWebDav } from './services'
+import { apiOcr, checkWebDav, syncWebDav } from './services'
 import { windowsOcr } from './windowsOcr'
 import type { DavConfig, OcrConfig } from './model'
 
@@ -23,12 +23,13 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'folia', privileges: {
 } }])
 const library = new Library(join(root, 'notes'))
 const settings = join(root, 'settings.json')
-let prefs: { theme: Theme, last?: string } = { theme: 'light' }
+let prefs: { theme: Theme, last?: string, lastSync?:string } = { theme: 'light' }
 if (existsSync(settings)) {
   try {
     const data = JSON.parse(readFileSync(settings, 'utf8'))
     if (data.theme === 'dark') prefs.theme = 'dark'
     if (typeof data.last === 'string') prefs.last = data.last
+    if (typeof data.lastSync==='string' && Number.isFinite(Date.parse(data.lastSync))) prefs.lastSync=data.lastSync
   } catch (error) { console.warn('无法加载阅读设置', error) }
 }
 function remember() { atomicWrite(settings, JSON.stringify(prefs)) }
@@ -53,6 +54,8 @@ function handleFiles() {
     }
     return prefs.theme
   })
+  ipcMain.handle('check-dav',(_,config:DavConfig)=>checkWebDav(config))
+  ipcMain.handle('last-sync',()=>prefs.lastSync)
   let syncing = false
   ipcMain.handle('sync',async (_,config:DavConfig)=>{
     if (syncing) throw Error('正在同步中')
@@ -60,6 +63,8 @@ function handleFiles() {
     try {
       const count = await syncWebDav(library,config,pageCounts)
       for (const b of library.all()) shelf.track(b)
+      prefs.lastSync=new Date().toISOString()
+      remember()
       return { count,books:activeBooks() }
     } finally { syncing = false }
   })
