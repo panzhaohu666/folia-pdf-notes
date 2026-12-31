@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { resolve,join } from 'node:path'
 const executablePath=process.env.FOLIA_TEST_EXE
 const root=resolve(mkdtempSync('.test-data/output-'))
+const fixtures=resolve(process.env.FOLIA_FIXTURES||'.test-data')
 const app=await electron.launch({args:executablePath?[]:['.'],executablePath,env:{...process.env,PDFNOTES_DATA:root,FOLIA_DEV_URL:''}})
 try{
  const w=await app.firstWindow()
@@ -35,7 +36,7 @@ try{
    return app.evaluate(()=>global.checkPdf)
  }
  for(const name of ['rotation','form']){
-   const file=resolve('.test-data/'+name+'.pdf')
+   const file=join(fixtures,name+'.pdf')
    const source=readFileSync(file)
    const id=createHash('sha256').update(source).digest('hex')
    const doc=await PDFDocument.load(source)
@@ -45,7 +46,7 @@ try{
      const note={id:'x'+i,page,kind,quote:'标记',body:i===4?'**说明** 中文原文':'',rects:[[100,y,220,y-20]],color:'#FF8E91',createdAt:stamp,updatedAt:stamp}
      if(i===5)note.ink={points:[[104,y],[130,y-17],[220,y]],width:3}
      if(!i)note.segments=[{page,rects:note.rects},{page:2,rects:note.rects},{page:3,rects:note.rects}]
-     if(i===6)note.image='data:image/png;base64,'+readFileSync('.test-data/cover.png').toString('base64')
+     if(i===6)note.image='data:image/png;base64,'+readFileSync(join(fixtures,'cover.png')).toString('base64')
      return note
    })
    await open(file)

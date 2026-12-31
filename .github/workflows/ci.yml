@@ -20,3 +20,28 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+
+  desktop:
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - name: Prepare isolated Python test dependencies
+        shell: pwsh
+        run: |
+          python -m venv .test-data/venv
+          .\.test-data\venv\Scripts\python.exe -m pip install pypdf==6.14.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          (Resolve-Path '.test-data/venv/Scripts').Path >> $env:GITHUB_PATH
+      - run: npm run test:desktop

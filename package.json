@@ -14,6 +14,7 @@
     "check": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit",
     "test": "tsc -p tsconfig.main.json && node --test --test-isolation=none tests/*.test.cjs",
     "test:ui": "node tests/reader.mjs",
+    "test:desktop": "node scripts/desktop.mjs",
     "compile": "npm run prepare:app && tsc --noEmit && vite build",
     "build": "npm run compile && electron-builder --win nsis --x64 --publish never"
   },

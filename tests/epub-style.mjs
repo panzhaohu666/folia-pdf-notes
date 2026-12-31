@@ -10,7 +10,8 @@ try{
   w.setDefaultTimeout(15000)
   const requests=[]
   w.on('request',req=>{if(/^https?:/.test(req.url()))requests.push(req.url())})
-  await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]})},resolve('.test-data/coast.epub'))
+  await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]})},
+    resolve(process.env.FOLIA_FIXTURES||'.test-data','coast.epub'))
   await w.locator('.welcome button').click()
   const toggle=w.getByTitle('原书样式')
   const header=w.locator('.epub-body h1').first()
