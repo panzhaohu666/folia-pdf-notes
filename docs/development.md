@@ -97,6 +97,6 @@ node tests/epub-style.mjs
 
 ### AI 导图的本地测试
 
-`npm test` 包含章节分块、响应校验、独立存储和本地 HTTP 假接口测试。运行桌面集成测试的 Python 依赖准备好后，在项目根目录执行 `npm run compile`，再执行 `node tests/ai-map.mjs`。脚本使用隔离目录、自制 PDF 和 EPUB、随机测试 Key 和本机回环接口，自动选择确认框按钮，验证请求边界、滚轮定点缩放、拖动平移、适应窗口、跳页、取消、失败保留旧图、重启、删除与备份隔离。无需真实服务凭据。
+`npm test` 包含章节分块、响应校验、独立存储和本地 HTTP 假接口测试。运行桌面集成测试的 Python 依赖准备好后，在项目根目录执行 `npm run compile`，再执行 `node tests/ai-map.mjs`。脚本使用隔离目录、自制 PDF 和 EPUB、随机测试 Key 和本机回环接口，自动选择确认框按钮，在 Windows 上验证可选的加密保存、重启复用、换接口隔离、忘记 Key、请求边界、滚轮定点缩放、拖动平移、适应窗口、跳页、取消、失败保留旧图、重启、删除与备份隔离。无需真实服务凭据。
 
 [返回 README](../README.md) · [发版步骤](release.md)

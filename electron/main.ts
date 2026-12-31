@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, session } from 'electron'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { basename, extname, join, resolve, sep } from 'node:path'
@@ -11,7 +11,8 @@ import { Shelf } from './shelf'
 import { metadata } from './backup'
 import { indexFile } from './ocrIndex'
 import { AiMaps } from './aiService'
-import type { AiConfig } from './aiMap'
+import { AiCredentials } from './aiCredentials'
+import type { AiSettings } from './aiMap'
 import { apiOcr, checkWebDav, syncWebDav } from './services'
 import { windowsOcr, ocrLanguages } from './windowsOcr'
 import type { DavConfig, OcrConfig } from './model'
@@ -102,8 +103,12 @@ function handleFiles() {
     event.returnValue=leave
   })
   ipcMain.handle('ai-cancel',(_,id:string)=>aiMaps.cancel(id))
-  ipcMain.handle('ai-generate',(event,id:string,config:AiConfig,pages:string[],chapters:Chapter[])=>{
+  const credentials=new AiCredentials(root,process.platform==='win32' ? safeStorage : undefined)
+  ipcMain.handle('ai-profile',(_,input?:AiSettings|null)=>credentials.profile(input))
+  ipcMain.handle('ai-generate',async (event,id:string,input:AiSettings,pages:string[],chapters:Chapter[])=>{
     const total=aiPages(id)
+    const config=await credentials.resolve(input)
+    if(!generating.has(id) || event.sender.isDestroyed()) return null
     return aiMaps.generate(id,total,pages,chapters,config,async summary=>{
       const result=await dialog.showMessageBox(window,{
         type:'question',title:'生成 AI 导图',message:'确认发送文档正文？',

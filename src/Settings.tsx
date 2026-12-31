@@ -1,17 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { CloudSync, ScanText, Settings2, Sparkles, X } from 'lucide-react'
-import type { AiConfig } from '../electron/aiMap'
+import { aiConfigured, defaultAi, type AiSettings, type AiProfile } from '../electron/aiMap'
 import type { DavConfig, OcrConfig } from '../electron/model'
 import './settings.css'
 
-const deepSeekUrl='https://api.deepseek.com/chat/completions'
-export interface AiSettings extends AiConfig { custom:boolean }
-export const defaultAi:AiSettings={custom:false,url:deepSeekUrl,model:'deepseek-flash',key:''}
+export type StoredAi=AiProfile | 'unreadable' | null
 
 interface Props {
   ocr:OcrConfig
   setOcr(config:OcrConfig):void
   ai:AiSettings
+  stored?:StoredAi
+  setStored(value:StoredAi):void
   focusAi:boolean
   setAi(config:AiSettings):void
   dav:DavConfig
@@ -20,10 +20,28 @@ interface Props {
   close():void
 }
 
-export function Settings({ocr,setOcr,dav,setDav,ai,setAi,focusAi,sync,close}:Props) {
+export function Settings({ocr,setOcr,dav,setDav,ai,setAi,stored,setStored,focusAi,sync,close}:Props) {
   const keyInput=useRef<HTMLInputElement>(null)
-  const configured=!!(ai.url.trim() && ai.model.trim() && ai.key.trim())
+  const [remember,setRemember]=useState(false)
+  const [aiError,setAiError]=useState('')
+  const configured=aiConfigured(ai)
+  const save=ai.useSavedKey ? !!stored && stored!=='unreadable' && stored.model!==ai.model : remember
+  async function finish(forget=false) {
+    if(!forget && !save) {close();return}
+    setBusy(true)
+    setAiError('')
+    try {
+      const profile=await window.folia.aiProfile(forget ? null : ai)
+      setStored(profile)
+      setAi(profile ? {...profile,key:''} : defaultAi)
+      setRemember(false)
+      if(!forget) close()
+    } catch(e) {
+      setAiError(e instanceof Error ? e.message.replace(/^.*?Error:\s*/,'') : '无法更新本机 AI 配置')
+    } finally {setBusy(false)}
+  }
   function chooseModel(model:string) {
+    if((model==='custom')!==ai.custom) setRemember(false)
     if(model==='custom') setAi({custom:true,url:'',model:'',key:''})
     else setAi({...defaultAi,model,key:ai.custom?'':ai.key})
   }
@@ -115,29 +133,41 @@ export function Settings({ocr,setOcr,dav,setDav,ai,setAi,focusAi,sync,close}:Pro
     </section>
     <section className="ai-settings">
       <div className="service-row"><Sparkles/><strong>AI 导图</strong><div className="grow"/>
-        <small>{configured?'已填写 · 仅本次会话':'未启用'}</small>
+        <small>{save && configured?'待保存':ai.useSavedKey?'已加密保存':configured?'已填写 · 仅本次会话':'未启用'}</small>
       </div>
-      <p>{ai.custom?'使用 OpenAI 兼容接口。更换地址时会清空 Key。':'粘贴 DeepSeek API Key 即可使用，也可以自己选模型。'}</p>
-      <label>模型<select aria-label="AI 模型" value={ai.custom?'custom':ai.model}
-        onChange={e=>chooseModel(e.target.value)}>
-        <option value="deepseek-flash">DeepSeek Flash（默认）</option>
-        <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
-        <option value="custom">自定义接口与模型…</option>
-      </select></label>
-      {ai.custom && <>
-        <label>接口地址<input aria-label="AI 接口地址" type="url" autoComplete="off" value={ai.url}
-          placeholder="https://…/v1/chat/completions" onChange={e=>setAi({...ai,url:e.target.value,key:''})}/></label>
-        <label>模型名<input autoComplete="off" placeholder="填写服务提供的模型名" value={ai.model}
-          onChange={e=>setAi({...ai,model:e.target.value})}/></label>
-      </>}
-      <label>API Key<input ref={keyInput} aria-label="AI API Key" type="password" autoComplete="off"
-        placeholder={ai.custom?'粘贴 API Key':'粘贴 DeepSeek API Key'} value={ai.key}
-        onChange={e=>setAi({...ai,key:e.target.value.trim()})}/></label>
-      <div className="service-row">
-        <small>确认生成后才会发送章节标题和正文。</small><div className="grow"/>
-        <button className="primary" disabled={!configured||busy} onClick={close}>完成配置</button>
-      </div>
+      <p>{ai.useSavedKey?'已记住此接口的 Key，留空即可继续使用。':ai.custom?'使用 OpenAI 兼容接口。更换地址后需重新填写 Key。':'粘贴 DeepSeek API Key 即可使用，也可以自己选模型。'}</p>
+      <fieldset disabled={busy || stored===undefined}>
+        <label>模型<select aria-label="AI 模型" value={ai.custom?'custom':ai.model}
+          onChange={e=>chooseModel(e.target.value)}>
+          <option value="deepseek-flash">DeepSeek Flash（默认）</option>
+          <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
+          <option value="custom">自定义接口与模型…</option>
+        </select></label>
+        {ai.custom && <>
+          <label>接口地址<input aria-label="AI 接口地址" type="url" autoComplete="off" value={ai.url}
+            placeholder="https://…/v1/chat/completions" onChange={e=>setAi({...ai,url:e.target.value,key:''})}/></label>
+          <label>模型名<input autoComplete="off" placeholder="填写服务提供的模型名" value={ai.model}
+            onChange={e=>setAi({...ai,model:e.target.value})}/></label>
+        </>}
+        <label>API Key<input ref={keyInput} aria-label="AI API Key" type="password" autoComplete="off"
+          placeholder={ai.useSavedKey?'已保存，输入新 Key 可替换':ai.custom?'粘贴 API Key':'粘贴 DeepSeek API Key'} value={ai.key}
+          onChange={e=>setAi({...ai,key:e.target.value.trim()})}/></label>
+        <div className="service-row ai-remember">
+          {ai.useSavedKey ? <small>仅当前 Windows 用户可用</small> :
+            <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>
+              在此电脑记住 API Key</label>}
+          <div className="grow"/>
+          {stored ? <button onClick={()=>finish(true)}>忘记 Key</button> : <small>Windows 加密保存</small>}
+        </div>
+        {stored==='unreadable' && <p role="alert">无法读取本机 AI 配置，请重新填写或忘记 Key。</p>}
+        {stored && !ai.useSavedKey && remember && <p>保存后将替换之前记住的接口、模型和 Key。</p>}
+        {aiError && <p role="alert">{aiError}</p>}
+        <div className="service-row">
+          <small>确认生成后才会发送章节标题和正文。</small><div className="grow"/>
+          <button className="primary" disabled={!configured||busy} onClick={()=>finish()}>{save?'保存并完成':'完成配置'}</button>
+        </div>
+      </fieldset>
     </section>
-    <footer>仅保存最近同步时间。重启后 OCR 关闭，AI 恢复默认模型，所有服务凭据清空。</footer>
+    <footer>仅主动保存的 AI 配置会在重启后恢复。退出后 OCR 关闭，OCR 和 WebDAV 凭据清空。</footer>
   </dialog>
 }

@@ -11,7 +11,12 @@
 .settings label { margin-top:8px; color:var(--soft); font-size:13px; justify-content:space-between }
 .settings input,.settings select { border:1px solid var(--line); background:var(--light); border-radius:7px; padding:6px 9px; color:var(--fg) }
 .settings input,.settings .ai-settings select { width:calc(100% - 76px) }
-.ai-settings .service-row:last-child { margin-top:14px }
+.settings .ai-settings fieldset { margin:0 }
+.ai-remember { margin-top:12px; min-height:32px }
+.settings .ai-remember label { margin:0; gap:7px; cursor:pointer; color:var(--fg) }
+.ai-remember input[type=checkbox] { width:16px; height:16px; margin:0; accent-color:var(--teal); cursor:pointer }
+.ai-remember button { color:var(--teal); font-size:13px }
+.ai-settings .service-row:last-child { margin-top:10px }
 .ai-settings small { color:var(--soft) }
 .service-row span,.ocr-row { color:var(--teal); font-size:13px; overflow-wrap:anywhere }
 .ocr-row { padding:9px 0 0; flex-wrap:wrap }

@@ -7,6 +7,7 @@ public/licenses/
 .test-data/
 *.log
 *.pdfnotes.json*
+ai-config.enc*
 *.[pP][dD][fF]
 *.[eE][pP][uU][bB]
 *.tsbuildinfo

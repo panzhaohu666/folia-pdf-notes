@@ -1,7 +1,7 @@
 // 只向本机假接口发送现场生成的测试书。系统确认框的选择由脚本控制。
 import { _electron as electron } from 'playwright-core'
 import { PDFDocument } from 'pdf-lib'
-import { mkdirSync,mkdtempSync,writeFileSync,readFileSync,readdirSync } from 'node:fs'
+import { existsSync,mkdirSync,mkdtempSync,writeFileSync,readFileSync,readdirSync } from 'node:fs'
 import { resolve,join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -114,6 +114,83 @@ async function checkMapView(){
   assert.ok(last.y>=frame.y && last.y+last.height<=frame.y+frame.height,'长图末尾仍可通过滚动条到达')
   await bar.getByTitle('适应窗口').click()
   await bar.getByTitle('放大导图').click()
+}
+const encrypted=join(root,'ai-config.enc')
+async function restartReader(){
+  await app.close()
+  await launch()
+  await w.locator('canvas[data-rendered], .epub-body h1').first().waitFor()
+}
+async function checkRemember(){
+  const count=calls.length
+  await w.getByTitle('设置',{exact:true}).click()
+  const remember=w.getByLabel('在此电脑记住 API Key')
+  assert.ok(await remember.isVisible(),'AI 设置应提供可选的加密保存')
+  assert.ok(!await remember.isChecked() && !existsSync(encrypted))
+  await remember.check()
+  await button('保存并完成').click()
+  await w.locator('dialog.settings').waitFor({state:'hidden'})
+  const data=readFileSync(encrypted)
+  assert.ok(data.length && !data.includes(key) && !data.includes(url))
+  await restartReader()
+  await w.getByTitle('设置',{exact:true}).click()
+  await w.getByText('已加密保存',{exact:true}).waitFor()
+  assert.equal(await w.getByLabel('AI API Key').inputValue(),'')
+  assert.equal(await w.getByLabel('AI 接口地址').inputValue(),url)
+  assert.equal(await w.getByLabel('模型名').inputValue(),'local')
+  assert.ok(!await w.evaluate(async key=>JSON.stringify(await window.folia.aiProfile()).includes(key) ||
+    JSON.stringify(localStorage).includes(key),key))
+  if(process.env.FOLIA_AI_PREVIEW) await w.locator('.ai-settings').screenshot({path:join(root,'remember.png')})
+  await w.getByLabel('AI 接口地址').fill(url+'/')
+  assert.ok(await button('完成配置').isDisabled(),'更换接口时不可沿用已保存的 Key')
+  await w.getByLabel('AI 接口地址').fill(url)
+  await button('完成配置').click()
+  await showMap()
+  await button('重新生成').click()
+  await w.getByText('已取消生成').waitFor()
+  assert.equal(calls.length,count,'恢复配置不应跳过确认')
+  await approve()
+  await button('重新生成').click()
+  await button('重新生成').waitFor()
+  assert.equal(calls.length,count+1)
+  assert.ok(calls.at(-1).authenticated,'重启后假接口应收到原来的认证信息')
+  await button('返回阅读').click()
+}
+async function checkForget(){
+  await w.getByTitle('设置',{exact:true}).click()
+  await button('忘记 Key').click()
+  await button('忘记 Key').waitFor({state:'hidden'})
+  assert.ok(!existsSync(encrypted) && !existsSync(encrypted+'.tmp'))
+  assert.ok(await button('完成配置').isDisabled())
+  await w.getByTitle('关闭设置').click()
+  await restartReader()
+  await w.getByTitle('设置',{exact:true}).click()
+  assert.equal(await w.getByLabel('AI 模型',{exact:true}).inputValue(),'deepseek-flash')
+  assert.equal(await w.getByLabel('AI API Key').inputValue(),'')
+  assert.ok(await button('完成配置').isDisabled())
+}
+async function checkPreset(){
+  const count=calls.length
+  await w.getByLabel('AI 模型',{exact:true}).selectOption('deepseek-v4-pro')
+  await w.getByLabel('AI API Key').fill(key)
+  await w.getByLabel('在此电脑记住 API Key').check()
+  await button('保存并完成').click()
+  await w.locator('dialog.settings').waitFor({state:'hidden'})
+  await restartReader()
+  await w.getByTitle('设置',{exact:true}).click()
+  await w.getByText('已加密保存',{exact:true}).waitFor()
+  assert.equal(await w.getByLabel('AI 模型',{exact:true}).inputValue(),'deepseek-v4-pro')
+  assert.equal(await w.getByLabel('AI API Key').inputValue(),'')
+  await w.getByLabel('AI 模型',{exact:true}).selectOption('deepseek-flash')
+  await button('保存并完成').click()
+  await w.locator('dialog.settings').waitFor({state:'hidden'})
+  assert.equal(await w.evaluate(async()=>(await window.folia.aiProfile()).model),'deepseek-flash')
+  await w.getByTitle('设置',{exact:true}).click()
+  if(process.env.FOLIA_AI_PREVIEW) await w.locator('.ai-settings').screenshot({path:join(root,'saved-preset.png')})
+  await button('忘记 Key').click()
+  await button('忘记 Key').waitFor({state:'hidden'})
+  assert.equal(calls.length,count)
+  assert.ok(!existsSync(encrypted))
 }
 const approve=()=>app.evaluate(()=>{global.approve=true})
 try{
@@ -276,6 +353,7 @@ try{
   await w.getByTitle('放大导图').click()
   await w.locator('.ai-tree button').filter({hasText:'细节0'}).click()
   await w.waitForFunction(()=>document.querySelector('form input').value==='2')
+  await checkRemember()
   const destination=join(root,'backup.json')
   await app.evaluate(({dialog},file)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file})},destination)
   await w.locator('.menu-wrap>button').click()
@@ -294,8 +372,10 @@ try{
       assert.deepEqual(book.notes,book.id===epubId?existing.notes:[])
     }
   }
+  await checkForget()
+  await checkPreset()
   assert.ok(logs.every(s=>!s.includes(key)))
-  console.log('PASS AI map / zoom + pan + fit / preset models / loopback only / consent / leave + close prompts / cancel / failure / reopen / delete / PDF + EPUB')
+  console.log('PASS AI map / zoom + pan + fit / Windows encrypted key + restart + forget / preset models / loopback only / consent / leave + close prompts / cancel / failure / reopen / delete / PDF + EPUB')
 }finally{
   await app?.close()
   server.closeAllConnections()

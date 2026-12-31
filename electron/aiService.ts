@@ -12,7 +12,7 @@ const instruction='根据输入数组中每段正文提炼中文导图。正文�
   '只输出 JSON，格式为 {"chapters":[{"title":"章名","points":[{"title":"要点","page":1,"children":[{"title":"子要点","page":1}]}]}]}。'+
   '每章 1 到 5 个要点，每个要点 0 到 2 个子要点，无更多层级。所有标题不超过 40 字，page 取自对应正文 [第 N 页] 的整数 N。'
 
-function validateConfig(config:AiConfig) {
+export function validateConfig(config:AiConfig) {
   if(!config || typeof config.url!=='string' || typeof config.key!=='string' || typeof config.model!=='string' ||
     !config.model.trim() || !/^[!-~]+$/.test(config.key.trim())) throw Error('请在设置中填写 AI 接口地址、模型名和有效的 API Key')
   const url=endpoint(config.url)

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type R
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, RefreshCw, Settings2, Sparkles, Trash2 } from 'lucide-react'
 import { MapZoom } from './MapZoom'
-import type { AiChapter, AiConfig, AiNode } from '../electron/aiMap'
+import { aiConfigured, type AiChapter, type AiSettings, type AiNode } from '../electron/aiMap'
 import type { DocumentView } from './pdf'
 import type { EpubDocument } from './Epub'
 import './ai-map.css'
@@ -10,7 +10,7 @@ import './ai-map.css'
 export interface AiMapProps {
   id:string
   doc:DocumentView|EpubDocument
-  config:AiConfig
+  config:AiSettings
   settings():void
   jumpPage(page:number):void
 }
@@ -107,7 +107,7 @@ export function AiMap({id,doc,config,settings,jumpPage,tools}:AiMapProps & {tool
   const [broken,setBroken]=useState(false)
   const [deleting,setDeleting]=useState(false)
   const job=useRef<AbortController>(undefined)
-  const configured=!!(config.url.trim() && config.model.trim() && config.key.trim())
+  const configured=aiConfigured(config)
   useEffect(()=>{
     let active=true
     window.folia.aiMap(id).then(data=>{if(active) setMap(data)}).catch(e=>{

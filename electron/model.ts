@@ -1,4 +1,4 @@
-import type { AiChapter, AiConfig } from './aiMap'
+import type { AiChapter, AiProfile, AiSettings } from './aiMap'
 
 export const colors = ['#FFCF52', '#5BD6AD', '#79B6FF', '#B7A0FA', '#FF8E91'] as const
 export type Color = typeof colors[number]
@@ -80,7 +80,8 @@ export interface Bridge {
   lastSync():Promise<string|undefined>
   languages():Promise<string[]>
   aiMap(id:string,remove?:boolean):Promise<AiChapter[]|null>
-  generateAi(id:string,config:AiConfig,pages:string[],chapters:import('./outline').Chapter[],
+  aiProfile(config?:AiSettings|null):Promise<AiProfile|null>
+  generateAi(id:string,config:AiSettings,pages:string[],chapters:import('./outline').Chapter[],
     progress:(done:number,total:number)=>void):Promise<AiChapter[]|null>
   aiActivity(id:string,running:boolean):void
   confirmLeaveAi(id:string):boolean

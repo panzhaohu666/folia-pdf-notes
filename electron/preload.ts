@@ -20,6 +20,7 @@ const api: Bridge = {
   lastSync:()=>ipcRenderer.invoke('last-sync'),
   languages:()=>ipcRenderer.invoke('languages'),
   aiMap:(id,remove)=>ipcRenderer.invoke('ai-map',id,remove),
+  aiProfile:config=>ipcRenderer.invoke('ai-profile',config),
   aiActivity:(id,running)=>ipcRenderer.send('ai-activity',id,running),
   confirmLeaveAi:id=>ipcRenderer.sendSync('ai-confirm-leave',id),
   cancelAi:id=>ipcRenderer.invoke('ai-cancel',id),

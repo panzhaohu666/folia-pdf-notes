@@ -14,7 +14,8 @@ import { MindMap } from './MindMap'
 import { Shelf, pdfCover } from './Shelf'
 import { inkPreview, type Pen } from './Ink'
 import { Password, type Prompt } from './Password'
-import { Settings, defaultAi, type AiSettings } from './Settings'
+import { Settings, type StoredAi } from './Settings'
+import { defaultAi, type AiSettings } from '../electron/aiMap'
 
 import { editMarks } from '../electron/changes'
 
@@ -69,7 +70,19 @@ export default function App() {
   const [split,setSplit] = useState(false)
   const [settings,setSettings] = useState<'general'|'ai'|null>(null)
   const [ocr,setOcr] = useState<OcrConfig>({mode:'off',url:'',key:''})
-  const [ai,setAi] = useState<AiSettings>(defaultAi)
+  const [draftAi,setAi] = useState<AiSettings>(defaultAi)
+  const [storedAi,setStoredAi]=useState<StoredAi>()
+  const ai={...draftAi,useSavedKey:!!(storedAi && storedAi!=='unreadable' && !draftAi.key &&
+    storedAi.url===draftAi.url && storedAi.custom===draftAi.custom)}
+  useEffect(()=>{
+    let active=true
+    bridge.aiProfile().then(saved=>{
+      if(!active) return
+      setStoredAi(saved)
+      if(saved) setAi({...saved,key:''})
+    }).catch(()=>{if(active) setStoredAi('unreadable')})
+    return ()=>{active=false}
+  },[])
   const [dav,setDav] = useState<DavConfig>({url:'',username:'',password:''})
   const [focus,setFocus] = useState<Slot>(0)
   const panes = useRef(new Map<Slot,PaneHandle>()).current
@@ -86,7 +99,7 @@ export default function App() {
       ocr={ocr} ai={ai} configuring={!!settings} settings={()=>setSettings('general')} configureAi={()=>setSettings('ai')}
       theme={theme} setTheme={setTheme} toggleSplit={()=>{setSplit(!split);setFocus(split ? 0 : 1)}}/>)}
     {settings && <Settings ocr={ocr} setOcr={setOcr} dav={dav} setDav={setDav} ai={ai} setAi={setAi}
-      focusAi={settings==='ai'} sync={sync} close={()=>setSettings(null)}/>}
+      stored={storedAi} setStored={setStoredAi} focusAi={settings==='ai'} sync={sync} close={()=>setSettings(null)}/>}
   </main>
 }
 

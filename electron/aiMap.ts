@@ -1,6 +1,13 @@
 import type { Chapter } from './outline'
 
 export interface AiConfig { url:string; model:string; key:string }
+export interface AiProfile { url:string; model:string; custom:boolean }
+export interface AiSettings extends AiProfile { key:string; useSavedKey?:boolean }
+export const defaultAi:AiSettings={custom:false,url:'https://api.deepseek.com/chat/completions',model:'deepseek-flash',key:''}
+
+export function aiConfigured(config:AiSettings) {
+  return !!(config.url.trim() && config.model.trim() && (config.key.trim() || config.useSavedKey))
+}
 export interface AiNode { title:string; page:number }
 export interface AiPoint extends AiNode { children:AiNode[] }
 export interface AiChapter extends AiNode { end:number; points:AiPoint[] }
