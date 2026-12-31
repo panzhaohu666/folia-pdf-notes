@@ -19,6 +19,16 @@ const api: Bridge = {
   checkDav:config=>ipcRenderer.invoke('check-dav',config),
   lastSync:()=>ipcRenderer.invoke('last-sync'),
   languages:()=>ipcRenderer.invoke('languages'),
+  aiMap:(id,remove)=>ipcRenderer.invoke('ai-map',id,remove),
+  cancelAi:id=>ipcRenderer.invoke('ai-cancel',id),
+  async generateAi(id,config,pages,chapters,progress) {
+    function update(_:Electron.IpcRendererEvent,doc:string,done:number,total:number) {
+      if(doc===id) progress(done,total)
+    }
+    ipcRenderer.on('ai-progress',update)
+    try {return await ipcRenderer.invoke('ai-generate',id,config,pages,chapters)}
+    finally {ipcRenderer.removeListener('ai-progress',update)}
+  },
   ocrIndex:(id,data)=>ipcRenderer.invoke('ocr-index',id,data),
   recognize: (config,image) => ipcRenderer.invoke('recognize',config,image),
 }

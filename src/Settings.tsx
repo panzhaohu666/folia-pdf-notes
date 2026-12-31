@@ -1,18 +1,23 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { CloudSync, ScanText, Settings2, X } from 'lucide-react'
+import { CloudSync, ScanText, Settings2, Sparkles, X } from 'lucide-react'
+import type { AiConfig } from '../electron/aiMap'
 import type { DavConfig, OcrConfig } from '../electron/model'
 import './settings.css'
 
 interface Props {
   ocr:OcrConfig
   setOcr(config:OcrConfig):void
+  ai:AiConfig
+  focusAi:boolean
+  setAi(config:AiConfig):void
   dav:DavConfig
   setDav(config:DavConfig):void
   sync():Promise<number>
   close():void
 }
 
-export function Settings({ocr,setOcr,dav,setDav,sync,close}:Props) {
+export function Settings({ocr,setOcr,dav,setDav,ai,setAi,focusAi,sync,close}:Props) {
+  const address=useRef<HTMLInputElement>(null)
   const ref = useRef<HTMLDialogElement>(null)
   const [busy,setBusy] = useState(false)
   const [status,setStatus] = useState('')
@@ -31,6 +36,10 @@ export function Settings({ocr,setOcr,dav,setDav,sync,close}:Props) {
     void window.folia.lastSync().then(setLastSync)
     const node = ref.current!
     node.showModal()
+    if(focusAi) {
+      address.current?.focus({preventScroll:true})
+      node.scrollTop=node.scrollHeight
+    }
     return ()=>node.close()
   },[])
   async function run(check=false) {
@@ -95,6 +104,18 @@ export function Settings({ocr,setOcr,dav,setDav,sync,close}:Props) {
         <button className="primary" disabled={!dav.url.trim() || busy} onClick={()=>run()}><CloudSync/>立即同步</button>
       </div>
     </section>
-    <footer>仅保存最近同步时间。重启后 OCR 关闭，地址和凭据清空。</footer>
+    <section>
+      <div className="service-row"><Sparkles/><strong>AI 导图</strong><div className="grow"/>
+        <small>{ai.url.trim()&&ai.model.trim()&&ai.key.trim()?'已配置 · 本次会话':'未启用'}</small>
+      </div>
+      <p>使用 OpenAI 兼容接口。仅在你确认生成时发送章节标题和正文。修改接口地址会清空 Key。</p>
+      <label>接口地址<input ref={address} aria-label="AI 接口地址" type="url" autoComplete="off" value={ai.url}
+        placeholder="https://…/v1/chat/completions" onChange={e=>setAi({...ai,url:e.target.value,key:''})}/></label>
+      <label>模型名<input autoComplete="off" placeholder="填写服务提供的模型名" value={ai.model}
+        onChange={e=>setAi({...ai,model:e.target.value})}/></label>
+      <label>API Key<input aria-label="AI API Key" type="password" autoComplete="off" value={ai.key}
+        onChange={e=>setAi({...ai,key:e.target.value})}/></label>
+    </section>
+    <footer>仅保存最近同步时间。重启后 OCR 关闭，服务地址、模型名和凭据清空。</footer>
   </dialog>
 }

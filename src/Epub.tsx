@@ -15,6 +15,7 @@ type Anchor = [number, number]
 export type EpubDocument = {
   kind: 'epub'
   chapters: Chapter[]
+  hasToc: boolean
   pages: { pageNumber: number; path: string }[]
   cover?: string
   text(page: number): Promise<string>
@@ -124,6 +125,7 @@ export async function loadEpub(data: Uint8Array): Promise<EpubDocument> {
       try { walk(new Navigation(await xml(nav)).toc) }
       catch (error) { console.warn('EPUB 目录不可用', error) }
     }
+    const hasToc=chapters.some(c=>c.depth===0)
     if (!chapters.length) {
       for (const {pageNumber:page} of pages) chapters.push({ page, title:'第 ' + page + ' 节', depth:0 })
     }
@@ -150,7 +152,7 @@ export async function loadEpub(data: Uint8Array): Promise<EpubDocument> {
       return chapterFragment(await read(path), path, original?css:undefined)
     }
     return {
-      kind:'epub', pages, chapters, cover,
+      kind:'epub', pages, chapters, hasToc, cover,
       async text(page) { return (await fragment(page)).textContent || '' },
       async content(page,original) {
         const root = await fragment(page,original)

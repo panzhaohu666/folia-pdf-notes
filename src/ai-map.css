@@ -1,0 +1,44 @@
+.map-switch { display:flex; gap:3px; padding:3px; border-radius:10px; background:var(--light) }
+.map-switch button { padding-inline:14px; font-weight:600; color:var(--soft) }
+.map-switch button[aria-pressed=true] { color:var(--teal); background:var(--tint) }
+.ai-map { min-height:0; flex:1; display:flex; flex-direction:column }
+.ai-actions,.ai-actions strong,.ai-progress { display:flex; align-items:center; gap:10px }
+.ai-actions,.ai-progress,.ai-status {
+  background:var(--paper); padding:10px 24px; border-bottom:1px solid var(--line)
+}
+.ai-actions strong,.ai-progress { color:var(--teal) }
+.ai-progress,.ai-status { text-align:center; justify-content:center }
+.ai-progress progress { accent-color:var(--teal); width:min(36vw,360px) }
+.ai-progress button { border:1px solid var(--line) }
+.ai-empty { margin:auto; text-align:center; color:var(--soft) }
+.ai-empty>svg { width:40px; height:40px; color:var(--teal) }
+.ai-empty h2 { color:var(--fg); margin:12px 0 }
+.ai-empty p { line-height:1.9 }
+.ai-empty button { margin:22px auto }
+.ai-scroll {
+  flex:1; overflow:auto;
+  background:radial-gradient(circle,color-mix(in srgb,var(--dim) 20%,transparent) 1px,transparent 1.3px) 0 0 / 21px 21px
+}
+.ai-tree { width:min(1028px,95%); margin:auto; padding:24px 0; --arm:clamp(16px,2vw,32px) }
+.ai-chapter,.ai-tree li { position:relative; display:flex; align-items:center; padding:7px 0 }
+.ai-chapter + .ai-chapter { margin-top:22px; border-top:1px dashed var(--line); padding-top:28px }
+.ai-tree ul { flex:1; margin:0; padding:0 0 0 calc(2 * var(--arm)); list-style:none; position:relative }
+.ai-tree li::before,.ai-tree ul::before,.ai-tree li::after {
+  content:''; position:absolute; top:50%; width:var(--arm); left:calc(-1 * var(--arm));
+  border-top:2px solid color-mix(in srgb,var(--teal) 45%,transparent)
+}
+.ai-tree ul::before { left:0 }
+.ai-tree li::after { top:0; bottom:0; width:0; border-top:none; border-left:2px solid color-mix(in srgb,var(--teal) 45%,transparent) }
+.ai-tree li:first-child::after { top:50% }
+.ai-tree li:last-child::after { bottom:50% }
+.ai-node {
+  flex:none; width:min(26vw,296px); text-align:left; display:grid; justify-content:stretch; white-space:normal;
+  overflow-wrap:anywhere; padding:12px 16px; gap:4px; border-radius:12px; border:1px solid var(--line);
+  background:var(--paper); box-shadow:0 3px 11px var(--shadow)
+}
+.ai-node small { display:flex; align-items:center; gap:4px; color:inherit; opacity:.94 }
+.ai-node small svg { width:14px; height:14px }
+.ai-chapter>.ai-node { background:#107963; color:white; font-size:16px; font-weight:600 }
+.ai-chapter>ul>li>.ai-node { background:var(--tint); color:var(--teal); font-weight:600 }
+.ai-tree .ai-node:not(:disabled):hover { outline:2px solid var(--teal); outline-offset:2px }
+.ai-chapter>.ai-node:not(:disabled):hover { background:#07614f }

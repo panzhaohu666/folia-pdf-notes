@@ -15,6 +15,7 @@ import { Shelf, pdfCover } from './Shelf'
 import { inkPreview, type Pen } from './Ink'
 import { Password, type Prompt } from './Password'
 import { Settings } from './Settings'
+import type { AiConfig } from '../electron/aiMap'
 
 import { editMarks } from '../electron/changes'
 
@@ -57,6 +58,8 @@ interface PaneProps {
   setTheme(theme:Theme):void
   toggleSplit():void
   ocr:OcrConfig
+  ai:AiConfig
+  configureAi():void
   settings():void
   configuring:boolean
   panes:Map<Slot,PaneHandle>
@@ -65,8 +68,9 @@ interface PaneProps {
 export default function App() {
   const [theme,setTheme] = useState<Theme>('light')
   const [split,setSplit] = useState(false)
-  const [settings,setSettings] = useState(false)
+  const [settings,setSettings] = useState<'general'|'ai'|null>(null)
   const [ocr,setOcr] = useState<OcrConfig>({mode:'off',url:'',key:''})
+  const [ai,setAi] = useState<AiConfig>({url:'',model:'',key:''})
   const [dav,setDav] = useState<DavConfig>({url:'',username:'',password:''})
   const [focus,setFocus] = useState<Slot>(0)
   const panes = useRef(new Map<Slot,PaneHandle>()).current
@@ -80,13 +84,14 @@ export default function App() {
   return <main data-theme={theme} className={split ? 'split' : ''}>
     {([0,1] as const).slice(0,split ? 2 : 1).map(slot=><Pane key={slot} slot={slot}
       split={split} focused={focus===slot} focus={()=>setFocus(slot)} panes={panes}
-      ocr={ocr} configuring={settings} settings={()=>setSettings(true)}
+      ocr={ocr} ai={ai} configuring={!!settings} settings={()=>setSettings('general')} configureAi={()=>setSettings('ai')}
       theme={theme} setTheme={setTheme} toggleSplit={()=>{setSplit(!split);setFocus(split ? 0 : 1)}}/>)}
-    {settings && <Settings ocr={ocr} setOcr={setOcr} dav={dav} setDav={setDav} sync={sync} close={()=>setSettings(false)}/>}
+    {settings && <Settings ocr={ocr} setOcr={setOcr} dav={dav} setDav={setDav} ai={ai} setAi={setAi}
+      focusAi={settings==='ai'} sync={sync} close={()=>setSettings(null)}/>}
   </main>
 }
 
-function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,settings,configuring}:PaneProps) {
+function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,ai,settings,configureAi,configuring}:PaneProps) {
   const root = useRef<HTMLDivElement>(null)
   const [doc, setDoc] = useState<Doc>()
   const [book, setBook] = useState<Book>()
@@ -485,7 +490,8 @@ function Pane({slot,split,focused,focus,theme,setTheme,toggleSplit,panes,ocr,set
         <div className="divider"/><Palette color={color} choose={setColor}/>
         <button title="取消选择" onClick={() => setSelection(undefined)}><X/></button>
       </div>}
-      {map && <MindMap book={book} chapters={doc.chapters} jump={jump} close={()=>setMap(false)}/>}
+      {map && <MindMap book={book} doc={doc} config={ai} settings={configureAi}
+        jumpPage={page=>{setMap(false);go({page})}} jump={jump} close={()=>setMap(false)}/>}
       {editing && <Editor note={editing} ocr={ocr} settings={settings} close={() => setEditing(undefined)} save={saveNote}/>}
     </> : <section className="welcome">
       <div className="drop-zone">

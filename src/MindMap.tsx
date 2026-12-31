@@ -1,12 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type CSSProperties } from 'react'
 import { ArrowLeft, BookOpen, ChevronRight, ChevronsDownUp, ChevronsUpDown, Maximize, Minus, Network, Plus, RotateCcw } from 'lucide-react'
 import { labels, type Book, type Note } from '../electron/model'
-import { outlineTree, type Branch, type Chapter } from '../electron/outline'
+import { outlineTree, type Branch } from '../electron/outline'
+import { AiMap, type AiMapProps } from './AiMap'
 import './mindmap.css'
 
-interface Props {
+interface Props extends Omit<AiMapProps,'id'> {
   book: Book
-  chapters: Chapter[]
   jump(note: Note): void
   close(): void
 }
@@ -52,7 +52,9 @@ function link(node: Placed) {
   return `M ${a} ${from.y} C ${mid} ${from.y}, ${mid} ${node.y}, ${b} ${node.y}`
 }
 
-export function MindMap({ book, chapters, jump, close }: Props) {
+export function MindMap({ book, doc, config, jumpPage, settings, jump, close }: Props) {
+  const {chapters}=doc
+  const [ai,setAi]=useState(false)
   const root = useMemo(() => outlineTree(book, chapters), [book, chapters])
   const key = 'folia.map.' + book.id
   const [offsets, setOffsets] = useState<Offsets>(() => readOffsets(key))
@@ -140,7 +142,11 @@ export function MindMap({ book, chapters, jump, close }: Props) {
     <header className="map-bar">
       <button title="关闭思维导图" onClick={close}><ArrowLeft/>返回阅读</button>
       <div className="divider"/>
-      <Network/><strong>思维导图</strong><small>{book.notes.length} 条批注</small>
+      <div className="map-switch" role="group" aria-label="导图类型">
+        <button aria-pressed={!ai} onClick={()=>setAi(false)}><Network/>批注导图</button>
+        <button aria-pressed={ai} onClick={()=>setAi(true)}>AI 导图</button>
+      </div>
+      {!ai && <><small>{book.notes.length} 条批注</small>
       <div className="grow"/>
       <button title="缩小导图" onClick={() => zoom(view.scale/1.2)}><Minus/></button>
       <button title="恢复 100% 大小" className="map-scale" onClick={() => zoom(1)}>{Math.round(view.scale*100)}%</button>
@@ -154,9 +160,10 @@ export function MindMap({ book, chapters, jump, close }: Props) {
       }}>{folded.size ? <ChevronsUpDown/> : <ChevronsDownUp/>}{folded.size ? '展开' : '折叠'}</button>
       <button title="重置布局" onClick={() => {
         setOffsets({}); saveLayout({}); setFolded(new Set()); fit(arrange(root,new Set(),{}),.75)
-      }}><RotateCcw/>重置</button>
+      }}><RotateCcw/>重置</button></>}
     </header>
-    <div className="map-stage" ref={stage} onPointerDown={begin} onPointerMove={move} onPointerUp={end}
+    {ai && <AiMap id={book.id} doc={doc} config={config} settings={settings} jumpPage={jumpPage}/>}
+    <div className="map-stage" hidden={ai} ref={stage} onPointerDown={begin} onPointerMove={move} onPointerUp={end}
       onPointerCancel={end} onLostPointerCapture={end} onWheel={e => {
         const r = e.currentTarget.getBoundingClientRect()
         zoom(view.scale * (e.deltaY > 0 ? .9 : 1/.9), e.clientX-r.left, e.clientY-r.top)

@@ -1,6 +1,6 @@
 # 开发和打包
 
-推荐 Windows 11 x64、Node.js 24 LTS 和 npm 11。所有项目依赖都装在项目内。首次安装与打包需要下载 npm 包、Electron 运行库及 NSIS 等工具。本地阅读、批注和导出无需网络。只有用户主动使用外部 OCR 或 WebDAV 时，主进程才会请求指定服务。
+推荐 Windows 11 x64、Node.js 24 LTS 和 npm 11。所有项目依赖都装在项目内。首次安装与打包需要下载 npm 包、Electron 运行库及 NSIS 等工具。本地阅读、批注和导出无需网络。只有用户确认生成 AI 导图，或主动使用外部 OCR、WebDAV 时，主进程才会请求指定服务。
 
 ```powershell
 git clone https://github.com/panzhaohu666/folia-pdf-notes.git
@@ -94,5 +94,9 @@ node tests/epub-style.mjs
 ```
 
 `segments.mjs` 要求上面指定的 PDF 测试页及其后两页有文字。将 `FOLIA_OLD_EXE` 设为保留配套目录的 0.3.0 可执行文件路径，运行 `node tests/upgrade.mjs`，可用旧版创建的真实样例库副本验证迁移。
+
+### AI 导图的本地测试
+
+`npm test` 包含章节分块、响应校验、独立存储和本地 HTTP 假接口测试。运行桌面集成测试的 Python 依赖准备好后，在项目根目录执行 `npm run compile`，再执行 `node tests/ai-map.mjs`。脚本使用隔离目录、自制 PDF 和 EPUB、随机测试 Key 和本机回环接口，自动选择确认框按钮，验证请求边界、跳页、取消、失败保留旧图、重启、删除与备份隔离。无需真实服务凭据。
 
 [返回 README](../README.md) · [发版步骤](release.md)

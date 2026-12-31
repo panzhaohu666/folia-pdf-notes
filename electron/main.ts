@@ -10,6 +10,8 @@ import { type Chapter, exportOutline } from './outline'
 import { Shelf } from './shelf'
 import { metadata } from './backup'
 import { indexFile } from './ocrIndex'
+import { AiMaps } from './aiService'
+import type { AiConfig } from './aiMap'
 import { apiOcr, checkWebDav, syncWebDav } from './services'
 import { windowsOcr, ocrLanguages } from './windowsOcr'
 import type { DavConfig, OcrConfig } from './model'
@@ -37,6 +39,7 @@ function remember() { atomicWrite(settings, JSON.stringify(prefs)) }
 
 let window: BrowserWindow
 const shelf = new Shelf(root)
+const aiMaps = new AiMaps(root,(url,init)=>net.fetch(url,init))
 const current = new Map<Slot,string>()
 function checkSlot(slot:Slot) {
   if (slot !== 0 && slot !== 1) throw Error('阅读栏无效')
@@ -69,6 +72,31 @@ function handleFiles() {
       return { count,books:activeBooks() }
     } finally { syncing = false }
   })
+  function aiPages(id:string) {
+    const total=pageCounts.get(id)
+    if(!total || ![...current.values()].includes(id)) throw Error('请重新打开文档')
+    return total
+  }
+  ipcMain.handle('ai-map',(_,id:string,remove?:boolean)=>{
+    const total=aiPages(id)
+    if(remove===true) {aiMaps.delete(id);return null}
+    return aiMaps.load(id,total)
+  })
+  ipcMain.handle('ai-cancel',(_,id:string)=>aiMaps.cancel(id))
+  ipcMain.handle('ai-generate',(event,id:string,config:AiConfig,pages:string[],chapters:Chapter[])=>{
+    const total=aiPages(id)
+    return aiMaps.generate(id,total,pages,chapters,config,async summary=>{
+      const result=await dialog.showMessageBox(window,{
+        type:'question',title:'生成 AI 导图',message:'确认发送文档正文？',
+        detail:'接口地址：'+summary.url+'\n约 '+summary.chapters+' 章、'+summary.characters+' 个字符，分 '+summary.batches+
+          ' 批请求。\n\n文档正文会发送到该地址；批注、图片、书签和笔记不会发送。\n仅在信任该服务并有权分享正文时继续。',
+        buttons:['取消','确认生成'],defaultId:0,cancelId:0
+      })
+      return result.response===1 && !event.sender.isDestroyed() && [...current.values()].includes(id)
+    },(done,count)=>{
+      if(!event.sender.isDestroyed()) event.sender.send('ai-progress',id,done,count)
+    })
+  })
   ipcMain.handle('languages',()=>ocrLanguages())
   ipcMain.handle('ocr-index',(_,id:string,data)=>{
     const total=pageCounts.get(id)
@@ -84,6 +112,8 @@ function handleFiles() {
   ipcMain.handle('shelf', () => shelf.list())
   ipcMain.handle('release', (_,slot:Slot) => {
     checkSlot(slot)
+    const id=current.get(slot)
+    if(id) aiMaps.cancel(id)
     current.delete(slot)
     pending.delete(slot)
   })
@@ -122,6 +152,8 @@ function handleFiles() {
       prefs.last = next.path
       remember()
     }
+    const previous=current.get(slot)
+    if(previous && previous!==id) aiMaps.cancel(previous)
     current.set(slot,id)
     pending.delete(slot)
     return repaired
@@ -199,9 +231,11 @@ async function start() {
     if (url.host !== 'reader' || !path.startsWith(dist + sep)) return new Response(null, { status: 403 })
     return net.fetch(pathToFileURL(path).href)
   })
-  session.defaultSession.webRequest.onBeforeRequest(({ url }, reply) => {
+  session.defaultSession.webRequest.onBeforeRequest(({ url,method,webContentsId,frame }, reply) => {
     const localDev = dev && (url.startsWith(dev) || url.startsWith(dev.replace('http:', 'ws:')))
-    reply({ cancel: /^(https?|wss?|ftp):/i.test(url) && !localDev })
+    // net.fetch 同样经过默认会话。只允许主进程当前已确认的请求，渲染层继续离线。
+    const ai = !webContentsId && !frame && method==='POST' && aiMaps.allows(url)
+    reply({ cancel: /^(https?|wss?|ftp):/i.test(url) && !localDev && !ai })
   })
   session.defaultSession.setPermissionRequestHandler((_wc, _p, reply) => reply(false))
   handleFiles()
@@ -221,6 +255,8 @@ async function start() {
     })
     if (choice === 1) event.preventDefault()
   })
+  window.webContents.on('did-start-navigation',()=>{for(const id of current.values()) aiMaps.cancel(id)})
+  window.webContents.on('destroyed',()=>{for(const id of current.values()) aiMaps.cancel(id)})
   window.once('ready-to-show', () => window.show())
   await window.loadURL(dev || 'folia://reader/index.html')
   console.log('页笺窗口已加载')

@@ -2,7 +2,7 @@ import { type Library } from './library'
 import type { DavConfig, OcrConfig } from './model'
 
 // 外部服务只接受显式 HTTPS 地址，本机回环允许自托管服务和隔离测试。
-function endpoint(value:string) {
+export function endpoint(value:string) {
   let url:URL
   try { url = new URL(value.trim()) }
   catch { throw Error('请输入完整的服务地址') }
@@ -19,7 +19,7 @@ async function request(url:URL, init:RequestInit) {
     throw Error('连接失败，请检查地址、网络和服务证书')
   }
 }
-async function readText(response:Response,limit:number) {
+export async function readText(response:Response,limit:number) {
   if (!response.body) throw Error('服务没有返回内容')
   const reader = response.body.getReader()
   const chunks:Uint8Array[] = []
