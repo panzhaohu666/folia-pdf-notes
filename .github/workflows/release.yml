@@ -37,6 +37,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $assets = @("release/Folia-Setup-$version.exe")
-          if (Test-Path -LiteralPath 'release/latest.yml') { $assets += 'release/latest.yml' }
+          $installer = "release/Folia-Setup-$version.exe"
+          $checksum = & ./scripts/checksums.ps1 -Installer $installer
+          $assets = @($installer, $checksum)
+          if (Test-Path -LiteralPath 'release/latest.yml' -PathType Leaf) { $assets += 'release/latest.yml' }
           gh release create $env:GITHUB_REF_NAME @assets --verify-tag --title "页笺 Folia $version" --notes-file "docs/releases/$version.md"
