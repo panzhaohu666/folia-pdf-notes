@@ -20,6 +20,25 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+      - name: Check NSIS installation and removal on the disposable runner
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable GitHub runner' }
+          $config = Get-Content package.json -Raw | ConvertFrom-Json
+          $installer = (Resolve-Path "release/Folia-Setup-$($config.version).exe").Path
+          $target = Join-Path $env:GITHUB_WORKSPACE '.test-data/installed app'
+          $shortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) ($config.build.nsis.shortcutName + '.lnk')
+          if ((Test-Path $target) -or (Test-Path $shortcut)) { throw 'Expected a clean runner' }
+          $install = Start-Process -FilePath $installer -ArgumentList "/S /currentuser /D=$target" -Wait -PassThru -WindowStyle Hidden
+          $app = Join-Path $target 'Folia.exe'
+          if ($install.ExitCode -ne 0 -or !(Test-Path $app) -or !(Test-Path $shortcut)) { throw 'Install or shortcut missing' }
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+          if ($link.TargetPath -ne $app) { throw 'Desktop shortcut target mismatch' }
+          $uninstaller = @(Get-ChildItem -LiteralPath $target -Filter 'Uninstall*.exe' -File)
+          if ($uninstaller.Count -ne 1) { throw 'Expected one uninstaller' }
+          $remove = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList '/S /currentuser' -Wait -PassThru -WindowStyle Hidden
+          if ($remove.ExitCode -ne 0 -or (Test-Path $app) -or (Test-Path $shortcut)) { throw 'Uninstall failed' }
 
   desktop:
     runs-on: windows-latest
