@@ -15,11 +15,18 @@
 .ai-empty h2 { color:var(--fg); margin:12px 0 }
 .ai-empty p { line-height:1.9 }
 .ai-empty button { margin:22px auto }
+.ai-tools { display:flex; align-items:center; margin-left:auto; gap:5px }
+.ai-tools span { font-size:12px; color:var(--soft); margin-right:12px }
 .ai-scroll {
-  flex:1; overflow:auto;
+  flex:1; min-height:0; container-type:size; overflow:hidden auto; overflow-anchor:none; touch-action:none; cursor:grab;
   background:radial-gradient(circle,color-mix(in srgb,var(--dim) 20%,transparent) 1px,transparent 1.3px) 0 0 / 21px 21px
 }
-.ai-tree { width:min(1028px,95%); margin:auto; padding:24px 0; --arm:clamp(16px,2vw,32px) }
+.ai-scroll:active { cursor:grabbing }
+.ai-plane { position:relative; overflow:clip }
+.ai-tree {
+  position:absolute; top:50cqh; left:50cqw; transform-origin:0 0;
+  width:min(1028px,95cqw); padding:24px 0; --arm:clamp(16px,2vw,32px)
+}
 .ai-chapter,.ai-tree li { position:relative; display:flex; align-items:center; padding:7px 0 }
 .ai-chapter + .ai-chapter { margin-top:22px; border-top:1px dashed var(--line); padding-top:28px }
 .ai-tree ul { flex:1; margin:0; padding:0 0 0 calc(2 * var(--arm)); list-style:none; position:relative }

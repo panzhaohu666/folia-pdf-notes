@@ -34,7 +34,10 @@ const server=createServer(async (req,res)=>{
   calls.push({input,authenticated:req.headers.authorization==='Bearer '+key})
   if(mode==='stall') {res.write('{"choices":');return}
   if(mode==='error') {res.writeHead(401);res.end(key);return}
-  const chapters=input.map(({title},i)=>({title,points:[{title:'主题'+i,page:i+1,children:[{title:'细节'+i,page:2}]}]}))
+  const chapters=input.map(({title},i)=>({title,points:[
+    {title:'主题'+i,page:i+1,children:[{title:'细节'+i,page:2}]},
+    {title:'延伸阅读',page:i+1,children:[{title:'概念辨析',page:i+1},{title:'实例分析',page:i+1}]}
+  ]}))
   res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({chapters})}}]}))
 })
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
@@ -66,6 +69,51 @@ async function showMap(){
   await w.getByTitle('思维导图').click()
   assert.equal(await button('批注导图').getAttribute('aria-pressed'),'true')
   await button('AI 导图').click()
+}
+async function checkMapView(){
+  const tree=w.locator('.ai-tree'), area=w.locator('.ai-scroll')
+  const bar=w.locator('.map-bar')
+  const scale=bar.getByTitle('恢复 100% 大小')
+  const before=await tree.boundingBox(), frame=await area.boundingBox()
+  assert.ok(before.height>frame.height,'测试图应长于窗口')
+  assert.ok(Math.abs(before.y-frame.y)<2 && before.x>=frame.x && before.x+before.width<=frame.x+frame.width,
+    '长图打开时应从第一章开始，整行可见')
+  assert.ok(await scale.isVisible(),'AI 导图应提供与批注导图相同的缩放控件')
+  assert.equal(await scale.innerText(),'100%')
+  const x=Math.round(before.x+before.width*.28), y=Math.round(before.y+90)
+  await w.mouse.move(x,y)
+  await w.mouse.wheel(0,-120)
+  await bar.getByText('111%',{exact:true}).waitFor()
+  const zoomed=await tree.boundingBox()
+  assert.ok(zoomed.width>before.width && zoomed.height>before.height)
+  const ratio=zoomed.width/before.width
+  assert.ok(Math.abs(zoomed.x+(x-before.x)*ratio-x)<2,'横向缩放中心应在鼠标位置')
+  assert.ok(Math.abs(zoomed.y+(y-before.y)*ratio-y)<2,'纵向缩放不能叠加滚动')
+  // 从上边距开始拖动，跨过节点也不能跳回阅读器。
+  const startX=Math.round(frame.x+frame.width/2), startY=Math.round(zoomed.y+18)
+  await w.mouse.move(startX,startY)
+  await w.mouse.down()
+  await w.mouse.move(startX+60,startY+72,{steps:5})
+  await w.mouse.up()
+  const moved=await tree.boundingBox()
+  assert.ok(Math.abs(moved.x-zoomed.x-60)<2 && Math.abs(moved.y-zoomed.y-72)<2,'拖动空白区域应平移画布')
+  await bar.getByTitle('缩小导图').click()
+  assert.ok((await tree.boundingBox()).width<before.width)
+  await scale.click()
+  assert.equal(await scale.innerText(),'100%')
+  await bar.getByTitle('放大导图').click()
+  assert.equal(await scale.innerText(),'120%')
+  await bar.getByTitle('适应窗口').click()
+  const fitted=await tree.boundingBox()
+  assert.ok(fitted.x>=frame.x && fitted.y>=frame.y &&
+    fitted.x+fitted.width<=frame.x+frame.width && fitted.y+fitted.height<=frame.y+frame.height)
+  if(process.env.FOLIA_AI_PREVIEW) await w.screenshot({path:join(root,'fit.png')})
+  await scale.click()
+  await area.evaluate(el=>{el.scrollTop=el.scrollHeight})
+  const last=await tree.locator('.ai-node').last().boundingBox()
+  assert.ok(last.y>=frame.y && last.y+last.height<=frame.y+frame.height,'长图末尾仍可通过滚动条到达')
+  await bar.getByTitle('适应窗口').click()
+  await bar.getByTitle('放大导图').click()
 }
 const approve=()=>app.evaluate(()=>{global.approve=true})
 try{
@@ -127,6 +175,7 @@ try{
   assert.ok(await stage.locator('.ai-chapter>.ai-node').first().evaluate(el=>
     getComputedStyle(el.querySelector('small')).color===getComputedStyle(el).color))
   if(process.env.FOLIA_AI_PREVIEW) await w.screenshot({path:join(root,'map.png')})
+  await checkMapView()
   assert.equal(calls.length,1)
   assert.ok(calls[0].authenticated)
   assert.deepEqual(calls[0].input.map(b=>b.title),['Chapter 1','Chapter 2','Chapter 3'])
@@ -142,6 +191,8 @@ try{
   await button('重新生成').click()
   for(let i=0;i<100 && calls.length<3;i++) await new Promise(r=>setTimeout(r,50))
   assert.equal(calls.length,3)
+  await w.getByTitle('放大导图').click()
+  assert.equal(await w.getByTitle('恢复 100% 大小').innerText(),'120%')
   const prompts=()=>app.evaluate(()=>global.stopPrompts)
   for(const leave of [
     ()=>button('返回阅读').click(),
@@ -186,12 +237,18 @@ try{
   assert.equal(await w.getByLabel('AI API Key').inputValue(),'')
   assert.equal(await w.getByLabel('AI 模型',{exact:true}).inputValue(),'deepseek-flash')
   await w.getByTitle('关闭设置').click()
+  await w.getByTitle('切换深色').click()
   await showMap()
   await w.getByText('AI 生成，请核对').waitFor()
+  await w.getByTitle('放大导图').click()
+  assert.equal(await w.getByTitle('恢复 100% 大小').innerText(),'120%')
+  if(process.env.FOLIA_AI_PREVIEW) await w.screenshot({path:join(root,'dark.png')})
+  assert.equal(calls.length,5)
   await button('删除导图').click()
   await button('确认删除').click()
   await button('生成 AI 导图').waitFor()
   assert.equal(readdirSync(join(root,'aimaps')).length,0)
+  assert.equal(await w.getByTitle('放大导图').count(),0)
   await button('返回阅读').click()
   await choose('coast.epub')
   await button('打开 PDF 或 EPUB').click()
@@ -212,6 +269,11 @@ try{
   assert.equal(epub[0].title,'第 1–2 页')
   assert.match(epub[0].text,/风与海岸[\s\S]*潮汐时刻表/)
   assert.doesNotMatch(epub[0].text,/海上日出|base64|cover.png/)
+  await w.getByTitle('放大导图').click()
+  await button('批注导图').click()
+  assert.equal(await w.getByTitle('恢复 100% 大小').innerText(),'100%')
+  await button('AI 导图').click()
+  await w.getByTitle('放大导图').click()
   await w.locator('.ai-tree button').filter({hasText:'细节0'}).click()
   await w.waitForFunction(()=>document.querySelector('form input').value==='2')
   const destination=join(root,'backup.json')
@@ -233,7 +295,7 @@ try{
     }
   }
   assert.ok(logs.every(s=>!s.includes(key)))
-  console.log('PASS AI map / preset models / loopback only / consent / leave + close prompts / cancel / failure / reopen / delete / PDF + EPUB')
+  console.log('PASS AI map / zoom + pan + fit / preset models / loopback only / consent / leave + close prompts / cancel / failure / reopen / delete / PDF + EPUB')
 }finally{
   await app?.close()
   server.closeAllConnections()

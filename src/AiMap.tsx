@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowUpRight, RefreshCw, Settings2, Sparkles, Trash2 } from 'lucide-react'
+import { MapZoom } from './MapZoom'
 import type { AiChapter, AiConfig, AiNode } from '../electron/aiMap'
 import type { DocumentView } from './pdf'
 import type { EpubDocument } from './Epub'
@@ -18,7 +20,87 @@ function message(e:unknown) {
   return e instanceof Error ? e.message.replace(/^.*?Error:\s*/,'') : '无法处理 AI 导图'
 }
 
-export function AiMap({id,doc,config,settings,jumpPage}:AiMapProps) {
+function AiCanvas({tools,children}:{tools:HTMLDivElement|null; children:ReactNode}) {
+  const area=useRef<HTMLDivElement>(null)
+  const tree=useRef<HTMLDivElement>(null)
+  const drag=useRef<{pointer:number; x:number; y:number}>(undefined)
+  const [view,setView]=useState({width:0,height:0,scale:1,x:0,y:0})
+  const {width,height,scale}=view
+
+  // 在树的四边留半个视口用于平移。滚动距离就是视口中心在缩放后树中的坐标。
+  useLayoutEffect(()=>{
+    const el=area.current!, content=tree.current!
+    function measure() {
+      const width=content.offsetWidth, height=content.offsetHeight
+      const {scrollLeft,scrollTop,clientHeight}=el
+      setView(v=>v.width===width && v.height===height ? v : {
+        width,height,scale:v.scale,
+        x:v.width ? scrollLeft*width/v.width : width/2,
+        y:v.height ? scrollTop*height/v.height : Math.min(height,clientHeight)/2
+      })
+    }
+    measure()
+    const observer=new ResizeObserver(measure)
+    observer.observe(content)
+    return ()=>observer.disconnect()
+  },[])
+  useLayoutEffect(()=>{area.current!.scrollTo(view.x,view.y)},[view])
+
+  function fitScale() {
+    const el=area.current!
+    return Math.min(1,(el.clientWidth-48)/width,(el.clientHeight-48)/height)
+  }
+  function zoom(value:number,dx=0,dy=0) {
+    const el=area.current!
+    const next=Math.min(2.5,Math.max(Math.min(.2,fitScale()),value))
+    if(next===scale) return
+    setView({width,height,scale:next,x:(el.scrollLeft+dx)*next/scale-dx,y:(el.scrollTop+dy)*next/scale-dy})
+  }
+  function fit() {
+    const next=fitScale()
+    setView({width,height,scale:next,x:width*next/2,y:height*next/2})
+  }
+  useLayoutEffect(()=>{
+    const el=area.current!
+    function wheel(e:WheelEvent) {
+      if(!e.deltaY) return
+      e.preventDefault()
+      const r=el.getBoundingClientRect()
+      zoom(scale*(e.deltaY>0 ? .9 : 1/.9),e.clientX-r.left-el.clientWidth/2,e.clientY-r.top-el.clientHeight/2)
+    }
+    el.addEventListener('wheel',wheel,{passive:false})
+    return ()=>el.removeEventListener('wheel',wheel)
+  },[scale,width,height])
+
+  function begin(e:PointerEvent<HTMLDivElement>) {
+    const el=e.currentTarget
+    if(e.button!==0 || drag.current || (e.target as Element).closest('button')) return
+    if(e.clientX>=el.getBoundingClientRect().left+el.clientWidth) return
+    drag.current={pointer:e.pointerId,x:e.clientX+el.scrollLeft,y:e.clientY+el.scrollTop}
+    el.setPointerCapture(e.pointerId)
+  }
+  function move(e:PointerEvent<HTMLDivElement>) {
+    const d=drag.current
+    if(d?.pointer===e.pointerId) e.currentTarget.scrollTo(d.x-e.clientX,d.y-e.clientY)
+  }
+  function end(e:PointerEvent<HTMLDivElement>) {
+    if(drag.current?.pointer===e.pointerId) drag.current=undefined
+  }
+  return <>
+    {tools && createPortal(<>
+      <span>拖动空白处平移 · 滚轮缩放</span>
+      <MapZoom scale={scale} zoom={zoom} fit={fit}/>
+    </>,tools)}
+    <div className="ai-scroll" ref={area} onPointerDown={begin} onPointerMove={move}
+      onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+      <div className="ai-plane" style={{width:`calc(100% + ${width*scale}px)`,height:`calc(100% + ${height*scale}px)`}}>
+        <div className="ai-tree" ref={tree} style={{transform:`scale(${scale})`}}>{children}</div>
+      </div>
+    </div>
+  </>
+}
+
+export function AiMap({id,doc,config,settings,jumpPage,tools}:AiMapProps & {tools:HTMLDivElement|null}) {
   const [map,setMap]=useState<AiChapter[]|null>()
   const [progress,setProgress]=useState<Progress>()
   const [status,setStatus]=useState('')
@@ -121,16 +203,14 @@ export function AiMap({id,doc,config,settings,jumpPage}:AiMapProps) {
         {!progress && !deleting && !broken &&
           <button className="primary" onClick={generate}><Sparkles/>生成 AI 导图</button>}
       </div> :
-      <div className="ai-scroll">
-        <div className="ai-tree">
-          {map.map(c=><div className="ai-chapter" key={c.page}>
-            {node(c)}
-            <ul>{c.points.map((p,i)=><li key={i}>
-              {node(p)}
-              {!!p.children.length && <ul>{p.children.map((sub,j)=><li key={j}>{node(sub)}</li>)}</ul>}
-            </li>)}</ul>
-          </div>)}
-        </div>
-      </div>}
+      <AiCanvas tools={tools}>
+        {map.map(c=><div className="ai-chapter" key={c.page}>
+          {node(c)}
+          <ul>{c.points.map((p,i)=><li key={i}>
+            {node(p)}
+            {!!p.children.length && <ul>{p.children.map((sub,j)=><li key={j}>{node(sub)}</li>)}</ul>}
+          </li>)}</ul>
+        </div>)}
+      </AiCanvas>}
   </section>
 }

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type CSSProperties } from 'react'
-import { ArrowLeft, BookOpen, ChevronRight, ChevronsDownUp, ChevronsUpDown, Maximize, Minus, Network, Plus, RotateCcw } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronRight, ChevronsDownUp, ChevronsUpDown, Network, RotateCcw } from 'lucide-react'
+import { MapZoom } from './MapZoom'
 import { labels, type Book, type Note } from '../electron/model'
 import { outlineTree, type Branch } from '../electron/outline'
 import { AiMap, type AiMapProps } from './AiMap'
@@ -55,6 +56,7 @@ function link(node: Placed) {
 export function MindMap({ book, doc, config, jumpPage, settings, jump, close }: Props) {
   const {chapters}=doc
   const [ai,setAi]=useState(false)
+  const [aiTools,setAiTools]=useState<HTMLDivElement|null>(null)
   const root = useMemo(() => outlineTree(book, chapters), [book, chapters])
   const key = 'folia.map.' + book.id
   const [offsets, setOffsets] = useState<Offsets>(() => readOffsets(key))
@@ -150,12 +152,9 @@ export function MindMap({ book, doc, config, jumpPage, settings, jump, close }: 
         <button aria-pressed={!ai} onClick={()=>leave(()=>setAi(false))}><Network/>批注导图</button>
         <button aria-pressed={ai} onClick={()=>setAi(true)}>AI 导图</button>
       </div>
-      {!ai && <><small>{book.notes.length} 条批注</small>
+      {ai ? <div className="ai-tools" ref={setAiTools}/> : <><small>{book.notes.length} 条批注</small>
       <div className="grow"/>
-      <button title="缩小导图" onClick={() => zoom(view.scale/1.2)}><Minus/></button>
-      <button title="恢复 100% 大小" className="map-scale" onClick={() => zoom(1)}>{Math.round(view.scale*100)}%</button>
-      <button title="放大导图" onClick={() => zoom(view.scale*1.2)}><Plus/></button>
-      <button title="适应窗口" onClick={() => fit(nodes)}><Maximize/></button>
+      <MapZoom scale={view.scale} zoom={zoom} fit={()=>fit(nodes)}/>
       <div className="divider"/>
       <button title={folded.size ? '展开全部' : '折叠到页码'} onClick={() => {
         const next = folded.size ? new Set<string>() : new Set(nodes.filter(n => n.branch.kind === 'page').map(n => n.branch.id))
@@ -166,7 +165,7 @@ export function MindMap({ book, doc, config, jumpPage, settings, jump, close }: 
         setOffsets({}); saveLayout({}); setFolded(new Set()); fit(arrange(root,new Set(),{}),.75)
       }}><RotateCcw/>重置</button></>}
     </header>
-    {ai && <AiMap id={book.id} doc={doc} config={config} settings={settings} jumpPage={jumpPage}/>}
+    {ai && <AiMap id={book.id} doc={doc} config={config} settings={settings} jumpPage={jumpPage} tools={aiTools}/>}
     <div className="map-stage" hidden={ai} ref={stage} onPointerDown={begin} onPointerMove={move} onPointerUp={end}
       onPointerCancel={end} onLostPointerCapture={end} onWheel={e => {
         const r = e.currentTarget.getBoundingClientRect()
