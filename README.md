@@ -4,7 +4,7 @@
 
 页笺是面向 Windows 11 的 PDF 与 EPUB 阅读批注工具。可以在教材上做标记、手写、摘录图表，也可以对照两本书阅读，再用自动生成的思维导图复习。无需账号，默认离线，原始文件保持不变。
 
-**[下载 0.4.0 Windows x64 安装包](https://github.com/panzhaohu666/folia-pdf-notes/releases/download/v0.4.0/Folia-Setup-0.4.0.exe)** · [更新日志](docs/releases/0.4.0.md) · [验收记录](docs/acceptance-0.4.0.md)
+**[下载 0.4.1 Windows x64 安装包](https://github.com/panzhaohu666/folia-pdf-notes/releases/download/v0.4.1/Folia-Setup-0.4.1.exe)** · [更新日志](docs/releases/0.4.1.md) · [验收记录](docs/acceptance-0.4.1.md)
 
 应用代码和原创图标按 [MIT 协议](LICENSE) 开源。技术栈为 Electron、React、TypeScript、Vite、PDF.js、epub.js 和 pdf-lib。
 
@@ -12,9 +12,18 @@
 
 ## 安装和升级
 
-下载 Release 中的 `Folia-Setup-0.4.0.exe`，选择安装位置并按向导完成安装。安装包没有商业代码签名，Windows 可能显示「未知发布者」或 SmartScreen 提示。请先确认下载来自本仓库并将 `Get-FileHash -Algorithm SHA256 ".\Folia-Setup-0.4.0.exe"` 的结果与 Release 资产的 SHA-256 摘要核对。一致且信任来源时，可在 SmartScreen 选择「更多信息」→「仍要运行」。若设备策略禁止运行，请联系管理员，无需关闭系统防护。
+下载 Release 中的 `Folia-Setup-0.4.1.exe`，选择安装位置并按向导完成安装。安装包未签名，Windows 可能显示「未知发布者」或 SmartScreen 提示。请先确认下载来自本仓库并将 `Get-FileHash -Algorithm SHA256 ".\Folia-Setup-0.4.1.exe"` 的结果与 Release 资产的 SHA-256 摘要核对。一致且信任来源时，可在 SmartScreen 选择「更多信息」→「仍要运行」。若设备策略禁止运行，请联系管理员，无需关闭系统防护。
 
-从 0.3.0 升级时，建议先退出程序，复制整个用户数据目录并另存整库 JSON。沿用原数据目录即可读取旧笔记、书签、阅读位置、书库和导图布局。旧 JSON 里没有的布局和书库索引需要原设备数据目录。多端同步请先在各设备备份并升级。
+下载同一 Release 的 [SHA256SUMS.txt](https://github.com/panzhaohu666/folia-pdf-notes/releases/download/v0.4.1/SHA256SUMS.txt)，与安装包放在同一文件夹，在 PowerShell 中核对文件名和摘要。若校验失败，请勿运行。应用没有自动更新功能。
+
+```powershell
+$name = 'Folia-Setup-0.4.1.exe'
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash.ToLowerInvariant()
+if ((Get-Content -LiteralPath '.\SHA256SUMS.txt') -cnotcontains "$hash  $name") { throw '安装包校验失败' }
+'安装包校验通过'
+```
+
+从 0.3.0 或 0.4.0 升级时，建议先退出程序，复制整个用户数据目录并另存整库 JSON。沿用原数据目录即可读取旧笔记、书签、阅读位置、书库和导图布局。旧 JSON 里没有的布局和书库索引需要原设备数据目录。多端同步请先在各设备备份并升级。
 
 ## 从一份文档开始
 
@@ -122,11 +131,53 @@ npm test
 npm run build
 ```
 
-`npm run build` 先编译主进程、预加载脚本和界面，再由 electron-builder 创建 `release\Folia-Setup-0.4.0.exe`。安装器支持选择路径和创建「页笺 Folia」桌面快捷方式，无需全局安装 electron-builder。打包后也可直接运行 `release\win-unpacked\Folia.exe`，需保留同目录的配套文件。仅编译应用可使用 `npm run compile`。
+`npm run build` 先编译主进程、预加载脚本和界面，再由 electron-builder 创建 `release\Folia-Setup-0.4.1.exe`。安装器支持选择路径和创建「页笺 Folia」桌面快捷方式，无需全局安装 electron-builder。打包后也可直接运行 `release\win-unpacked\Folia.exe`，需保留同目录的配套文件。仅编译应用可使用 `npm run compile`。
 
-### 可选桌面集成测试
+### 可选的 Windows 本地自签名测试
 
-先运行 `npm run compile`。指定一份本机 PDF 和正文测试页，确保页内有连续五字以上的可选文字。测试使用 `.test-data` 下的独立目录，模拟系统文件选择结果，操作真实窗口，检查标记、缩放、导图、五种导出、手写、备份导入及重启恢复。测试目录可能保留原文片段和本机路径，已加入 `.gitignore`。
+仅供隔离的 Windows 测试账户使用。正式构建、CI 发布和 `npm run build` 均不创建或信任证书，也不调用自签名脚本签署安装包。自签名无法为其他用户建立发布者信誉。先运行 `npm run build`，然后在项目根目录打开 Windows PowerShell。
+
+1. 用 `-WhatIf` 预演。需要真实测试时，第二条命令会在当前用户的个人证书库中创建有效期 7 天、私钥不可导出的代码签名证书，并把公钥证书保存到 `.test-data\signing`。
+
+```powershell
+.\scripts\self-sign.ps1 -Create -WhatIf
+$testCert = .\scripts\self-sign.ps1 -Create
+$testCert
+```
+
+2. 只有在隔离的测试账户上，确认公钥文件是刚才创建的证书、指纹一致后，才将其加入当前用户的受信任根。此操作影响该账户的证书信任范围，请勿信任来源不明的证书。普通用户安装正式版无需此步骤。
+
+```powershell
+$public = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($testCert.PublicFile)
+if ($public.Thumbprint -ne $testCert.Thumbprint) { throw '证书指纹不一致' }
+Import-Certificate -FilePath $testCert.PublicFile -CertStoreLocation Cert:\CurrentUser\Root
+```
+
+3. 生成带签名的独立 EXE 副本，在 `.test-data\signing` 下检查签名。原安装包保持不变。不要发布测试副本。
+
+```powershell
+$signed = .\scripts\self-sign.ps1 -Thumbprint $testCert.Thumbprint -ExePath '.\release\Folia-Setup-0.4.1.exe'
+Get-AuthenticodeSignature -LiteralPath $signed.Path
+```
+
+4. 测试后用 `certmgr.msc` 按记录的指纹在「受信任的根证书颁发机构」和「个人」两处移除本次创建的 `Folia Local Test Only` 证书，或销毁隔离测试环境。不要将证书、私钥或测试副本提交到仓库。
+
+### 桌面集成测试
+
+在项目根目录运行以下命令。测试依赖只装在仓库内的虚拟环境中，GitHub 的桌面任务使用相同的 Python 3.13 和 pypdf。已经安装并可直接使用 `python` 和对应依赖时，只需运行最后一条。
+
+```powershell
+python -m venv .test-data\venv
+.\.test-data\venv\Scripts\python.exe -m pip install pypdf==6.14.2
+$env:Path = (Resolve-Path '.test-data\venv\Scripts').Path + ';' + $env:Path
+npm run test:desktop
+```
+
+该命令默认编译应用，生成十页 PDF、带链接和目录的旋转裁切页、AcroForm、加密样例和两节 EPUB。按顺序执行 `reader.mjs`、`password.mjs`、`pdf-export.mjs`、`epub-style.mjs` 和 `segments.mjs`。首次失败会停止并报告对应脚本。无需下载教材或设置文档路径。临时文档和独立数据目录均在已忽略的 `.test-data` 中。设置 `FOLIA_TEST_EXE` 可改测已打包的程序。
+
+要复验自己的样本，可设置 `FOLIA_TEST_PDF`、`FOLIA_TEST_PAGE` 和 `FOLIA_TEST_EPUB`。从起始页开始需连续三页有文字，EPUB 前两节应有正文段落。仅检查阅读器时可继续使用 `npm run test:ui`。
+
+单独运行阅读器脚本前先执行 `npm run compile`。指定一份本机 PDF 和正文测试页，确保页内有连续五字以上的可选文字。测试使用 `.test-data` 下的独立目录，模拟系统文件选择结果，操作真实窗口，检查标记、缩放、导图、五种导出、手写、备份导入及重启恢复。测试目录可能保留原文片段和本机路径，已加入 `.gitignore`。
 
 ```powershell
 $env:FOLIA_TEST_PDF = 'D:\资料\带文字层的文档.pdf'
@@ -143,7 +194,7 @@ $env:FOLIA_TEST_EXE = (Resolve-Path '.\release\win-unpacked\Folia.exe').Path
 npm run test:ui
 ```
 
-新版桌面测试使用自制样例。准备好本机 Python、PyMuPDF、Pillow 和 pypdf 后运行下列命令。加密样例由脚本临时生成。OCR 测试需要 Windows 的中文识别包。
+以下是单独运行脚本的方式。额外的扫描件、中文 PDF 和封面样例生成器使用 PyMuPDF、Pillow。OCR 索引测试需要 Windows 中文识别包。
 
 ```powershell
 python tests/samples.py
@@ -162,19 +213,19 @@ node tests/epub-style.mjs
 
 1. 在 main 更新 `package.json`、锁文件根版本、README、截图和 `docs/releases/<版本>.md`。检查依赖许可及测试数据排除规则。
 2. 运行 `npm ci`、`npm run check`、`npm test`、`npm run build`，完成桌面回归并核对安装包。
-3. 提交并推送 main。查看 [Actions](https://github.com/panzhaohu666/folia-pdf-notes/actions) 中的 CI。CI 在 push 和 PR 时使用 windows-latest 检查、测试并构建。
-4. CI 通过后，按本次版本执行 `git tag v0.4.0` 和 `git push origin v0.4.0`。Release 工作流检查标签、构建 NSIS 并发布安装包及更新日志。如果构建生成 `latest.yml` 也会一并上传。
-5. 确认标签的 CI、Release 均通过，再运行 `gh release view v0.4.0` 核对标题和附件。后续版本替换上述版本号，勿重用已发布的标签。
+3. 提交并推送 main。查看 [Actions](https://github.com/panzhaohu666/folia-pdf-notes/actions) 中的 CI。CI 在 push 和 PR 时使用 windows-latest 检查、测试并构建。独立的 `desktop` 任务使用临时样例，配置为不阻塞主任务。推送时还会在 GitHub 临时 Windows 环境中静默安装并检查目录、快捷方式和卸载。
+4. CI 通过后，按本次版本执行 `git tag v0.4.1` 和 `git push origin v0.4.1`。Release 工作流检查标签、构建 NSIS 并发布安装包、`SHA256SUMS.txt` 和更新日志。如果构建生成 `latest.yml` 也会一并上传。
+5. 确认标签的 CI、Release 均通过，再运行 `gh release view v0.4.1` 核对标题和附件，下载后重新计算摘要。后续版本替换上述版本号，勿重用已发布的标签。
 
 ## 验证记录和已知限制
 
-详细结果见 [0.4.0 验收记录](docs/acceptance-0.4.0.md)。
+详细结果见 [0.4.1 验收记录](docs/acceptance-0.4.1.md)。
 
 - 加密 PDF 可阅读、标注、导出笔记和备份。pdf-lib 无法直接写回加密文件，另存带批注的 PDF 需要有权限使用的未加密原件。新 PDF 上密集的文字说明可能相互遮挡。仅导出，不读回 PDF 内部注释。
 - 扫描件索引按页定位，不提供逐字选取和高亮。已含部分文字的混合页面不自动识别图片区域。准确度取决于扫描质量和语言包。
 - EPUB 支持可重排的本地文字及栅格图像。原书样式只支持排版子集，不执行脚本、不加载外部内容、嵌入字体或动态规则。暂不支持 DRM 和固定版式。框选、OCR 和手写仅用于 PDF。
 - 首次打开 PDF 会读取完整文件和各页尺寸。长选区、大图、整书索引和已加载的 EPUB 章节可能增加内存或磁盘占用。Markdown 预览禁用原始 HTML、跳转链接和外部图片。
-- 未手动验证 Windows 安装向导、资源管理器拖放、原生文件对话框、加密样例输入、Adobe/Edge 打开副本，以及 Anki、XMind 实际导入。WebDAV 和 OCR 接口在本机服务上验证，未连接第三方生产服务。安装包未签名。
+- 已在 Windows 上操作系统文件对话框、加密样例密码框和安装向导的路径选择页，使用 Edge 核对导出件。资源管理器跨窗口拖放、完整交互安装和卸载、独立 Acrobat、Anki、XMind、物理触控笔、真实签名文件、无中文包实机和第三方 WebDAV / OCR 服务仍未验。发布的安装包未签名。
 
 ## 许可证
 
