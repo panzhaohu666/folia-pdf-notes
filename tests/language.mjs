@@ -27,4 +27,14 @@ try{
     assert.match(result,tag.startsWith('zh')?/网络通信/:/READER/i)
     console.log('Windows OCR',tag,result)
   }
+  // 单独模拟没有中文包的响应，不更改 Windows 已安装的语言。
+  await w.getByLabel('识别方式').selectOption('off')
+  await app.evaluate(({ipcMain})=>{
+    ipcMain.removeHandler('languages')
+    ipcMain.handle('languages',()=>['en-US'])
+  })
+  await w.getByLabel('识别方式').selectOption('windows')
+  await w.getByRole('alert').filter({hasText:'未安装中文 OCR'}).waitFor({timeout:10000})
+  assert.deepEqual(await language.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),['','en-US'])
+  console.log('PASS simulated absence of a Chinese language pack')
 }finally{await app.close()}
