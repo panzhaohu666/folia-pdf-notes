@@ -64,11 +64,13 @@ async function draw(ctx:CanvasRenderingContext2D, view:PageViewport, n:Note) {
 function comment(ctx:CanvasRenderingContext2D,view:PageViewport,n:Note,occupied:number[]) {
   const [a,b,c,d]=rectangle(view,n.rects[0])
   const width=Math.min(240,view.width-12)
+  // 右侧为阅读器绘制的原生注释图标留空。图标和正文均按屏幕方向排版。
+  const textWidth=Math.max(1,width-48)
   ctx.font='10px "Microsoft YaHei", sans-serif'
   const lines:string[]=[]
   let line=''
   for(const ch of n.body.replace(/\r/g,'')){
-    if(ch==='\n'||ctx.measureText(line+ch).width>width-14){
+    if(ch==='\n'||ctx.measureText(line+ch).width>textWidth){
       lines.push(line)
       line=''
       if(lines.length>=7) break
@@ -91,8 +93,10 @@ function comment(ctx:CanvasRenderingContext2D,view:PageViewport,n:Note,occupied:
   ctx.fillStyle=n.color
   ctx.fillRect(x,y,3,h)
   ctx.fillStyle='#20343d'
-  lines.forEach((l,i)=>ctx.fillText(l,x+8,y+14+14*i))
-  return {x,y}
+  lines.forEach((l,i)=>ctx.fillText(l,x+8,y+14+14*i,textWidth))
+  const [x1,y1]=view.convertToPdfPoint(x+width-28,y+2)
+  const [x2,y2]=view.convertToPdfPoint(x+width-8,y+22)
+  return [Math.min(x1,x2),Math.min(y1,y2),Math.max(x1,x2),Math.max(y1,y2)]
 }
 
 export async function annotatedPdf(doc:DocumentView,book:Book,confirm:()=>Promise<boolean>) {
@@ -118,9 +122,8 @@ export async function annotatedPdf(doc:DocumentView,book:Book,confirm:()=>Promis
     for(const n of notes) await draw(ctx,view,n)
     const occupied:number[]=[]
     for(const n of notes) if(n.body.trim() && (!n.segments||n.segments[0].page===page.pageNumber)) {
-      const box=comment(ctx,view,n,occupied)
-      const [x,y]=view.convertToPdfPoint(box.x,box.y)
-      const ann=out.context.obj({Type:'Annot',Subtype:'Text',Rect:[x,y-10,x+10,y],
+      const rect=comment(ctx,view,n,occupied)
+      const ann=out.context.obj({Type:'Annot',Subtype:'Text',Rect:rect,
         Contents:PDFHexString.fromText(n.body),Name:'Comment',Open:false})
       const annots=target.node.lookupMaybe(PDFName.of('Annots'),PDFArray) ?? out.context.obj([])
       annots.push(out.context.register(ann))

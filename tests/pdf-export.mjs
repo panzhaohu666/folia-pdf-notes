@@ -44,6 +44,7 @@ try{
    const notes=['highlight','underline','wave','strike','note','ink','box'].map((kind,i)=>{
      const page=i%3+1,y=705-i*46
      const note={id:'x'+i,page,kind,quote:'标记',body:i===4?'**说明** 中文原文':'',rects:[[100,y,220,y-20]],color:'#FF8E91',createdAt:stamp,updatedAt:stamp}
+     if(i===3 || i===5)note.body='检查预览文字与图标的间距'
      if(i===5)note.ink={points:[[104,y],[130,y-17],[220,y]],width:3}
      if(!i)note.segments=[{page,rects:note.rects},{page:2,rects:note.rects},{page:3,rects:note.rects}]
      if(i===6)note.image='data:image/png;base64,'+readFileSync(join(fixtures,'cover.png')).toString('base64')
@@ -89,6 +90,16 @@ try{
    for(let i=1;i<=3;i++) {
      const page=await check.getPage(i)
      const view=page.getViewport({scale:1})
+     // Edge 在文本注释位置绘制图标。验证它位于预览右侧的空白区，含旋转和裁切页。
+     const note=notes.find(n=>n.page===i&&n.body)
+     const horizontal=([x,y,u,v])=>[view.convertToViewportPoint(x,y)[0],view.convertToViewportPoint(u,v)[0]]
+     const [a,b]=horizontal(note.rects[0])
+     const left=Math.min(Math.max(5,Math.min(a,b)),view.width-245)
+     const icon=(await page.getAnnotations()).find(n=>n.subtype==='Text'&&n.contentsObj?.str===note.body)
+     assert.ok(icon)
+     const [x1,x2]=horizontal(icon.rect)
+     assert.ok(Math.min(x1,x2)>=left+204 && Math.max(x1,x2)<=left+240,
+       '第 '+i+' 页原生注释图标必须位于预览文字右侧')
      const {createCanvas}=await import('@napi-rs/canvas')
      const canvas=createCanvas(Math.ceil(view.width),Math.ceil(view.height))
      await page.render({canvas,canvasContext:canvas.getContext('2d'),viewport:view}).promise
