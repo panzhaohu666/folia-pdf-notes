@@ -33,8 +33,13 @@ jobs:
           $install = Start-Process -FilePath $installer -ArgumentList "/S /currentuser /D=$target" -Wait -PassThru -WindowStyle Hidden
           $app = Join-Path $target 'Folia.exe'
           if ($install.ExitCode -ne 0 -or !(Test-Path $app) -or !(Test-Path $shortcut)) { throw 'Install or shortcut missing' }
-          $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-          if ($link.TargetPath -ne $app) { throw 'Desktop shortcut target mismatch' }
+          # Read the existing Unicode .lnk with Explorer, without opening it for creation.
+          $desktop = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $shortcut))
+          $link = $desktop.ParseName((Split-Path $shortcut -Leaf)).GetLink
+          Write-Host "Installed: $app | Shortcut: $($link.Path)"
+          if (!$link.Path -or (Resolve-Path -LiteralPath $link.Path).Path -ne (Resolve-Path -LiteralPath $app).Path) {
+            throw 'Desktop shortcut target mismatch'
+          }
           $uninstaller = @(Get-ChildItem -LiteralPath $target -Filter 'Uninstall*.exe' -File)
           if ($uninstaller.Count -ne 1) { throw 'Expected one uninstaller' }
           $remove = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList '/S /currentuser' -Wait -PassThru -WindowStyle Hidden
