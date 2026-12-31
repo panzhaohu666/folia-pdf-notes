@@ -17,7 +17,7 @@ npm test
 npm run build
 ```
 
-`npm run build` 先编译主进程、预加载脚本和界面，再由 electron-builder 创建 `release\Folia-Setup-0.4.1.exe`。安装器支持选择路径和创建「页笺 Folia」桌面快捷方式，无需全局安装 electron-builder。打包后也可直接运行 `release\win-unpacked\Folia.exe`，需保留同目录的配套文件。仅编译应用可使用 `npm run compile`。
+`npm run build` 先编译主进程、预加载脚本和界面，再由 electron-builder 创建 `release\Folia-Setup-0.5.0.exe`。安装器支持选择路径和创建「页笺 Folia」桌面快捷方式，无需全局安装 electron-builder。打包后也可直接运行 `release\win-unpacked\Folia.exe`，需保留同目录的配套文件。仅编译应用可使用 `npm run compile`。
 
 ## 可选的 Windows 本地自签名测试
 
@@ -42,7 +42,7 @@ Import-Certificate -FilePath $testCert.PublicFile -CertStoreLocation Cert:\Curre
 3. 生成带签名的独立 EXE 副本，在 `.test-data\signing` 下检查签名。原安装包保持不变。不要发布测试副本。
 
 ```powershell
-$signed = .\scripts\self-sign.ps1 -Thumbprint $testCert.Thumbprint -ExePath '.\release\Folia-Setup-0.4.1.exe'
+$signed = .\scripts\self-sign.ps1 -Thumbprint $testCert.Thumbprint -ExePath '.\release\Folia-Setup-0.5.0.exe'
 Get-AuthenticodeSignature -LiteralPath $signed.Path
 ```
 

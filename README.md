@@ -9,10 +9,10 @@
 - 阅读 PDF 和 EPUB，选中文字做标记，写下 Markdown 批注。
 - 并排对照两份文档，从书库回到上次阅读的位置。
 - 根据批注生成思维导图，点击节点跳回原文。
-- 使用自选的 OpenAI 兼容接口，按章节生成[AI 导图](#ai-导图)（仅 main 分支）。
+- 使用自选的 OpenAI 兼容接口，按章节生成[AI 导图](#ai-导图)。
 - 导出 Markdown、Anki TSV、HTML 或 OPML，用 JSON 备份整库笔记。
 
-**[下载 0.4.1 Windows x64 安装包](https://github.com/panzhaohu666/folia-pdf-notes/releases/download/v0.4.1/Folia-Setup-0.4.1.exe)** · [更新日志](docs/releases/0.4.1.md) · [验收记录](docs/acceptance-0.4.1.md)
+**[下载 0.5.0 Windows x64 安装包](https://github.com/panzhaohu666/folia-pdf-notes/releases/download/v0.5.0/Folia-Setup-0.5.0.exe)** · [更新日志](docs/releases/0.5.0.md) · [验收记录](docs/acceptance-0.5.0.md)
 
 [![CI](https://github.com/panzhaohu666/folia-pdf-notes/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/panzhaohu666/folia-pdf-notes/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/panzhaohu666/folia-pdf-notes?label=Latest%20release)](https://github.com/panzhaohu666/folia-pdf-notes/releases/latest) [![MIT](https://img.shields.io/badge/license-MIT-287b65)](LICENSE) [![Windows 11 x64](https://img.shields.io/badge/Windows-11%20x64-0078d4)](#安装和升级)
 
@@ -27,10 +27,10 @@
 
 ## 安装和升级
 
-从本仓库的 [0.4.1 Release](https://github.com/panzhaohu666/folia-pdf-notes/releases/tag/v0.4.1) 下载 `Folia-Setup-0.4.1.exe` 和 [SHA256SUMS.txt](https://github.com/panzhaohu666/folia-pdf-notes/releases/download/v0.4.1/SHA256SUMS.txt)，放在同一文件夹，在该目录打开 PowerShell 执行以下命令。
+从本仓库的 [0.5.0 Release](https://github.com/panzhaohu666/folia-pdf-notes/releases/tag/v0.5.0) 下载 `Folia-Setup-0.5.0.exe` 和 [SHA256SUMS.txt](https://github.com/panzhaohu666/folia-pdf-notes/releases/download/v0.5.0/SHA256SUMS.txt)，放在同一文件夹，在该目录打开 PowerShell 执行以下命令。
 
 ```powershell
-$name = 'Folia-Setup-0.4.1.exe'
+$name = 'Folia-Setup-0.5.0.exe'
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash.ToLowerInvariant()
 if ((Get-Content -LiteralPath '.\SHA256SUMS.txt') -cnotcontains "$hash  $name") { throw '安装包校验失败' }
 '安装包校验通过'
@@ -40,7 +40,7 @@ if ((Get-Content -LiteralPath '.\SHA256SUMS.txt') -cnotcontains "$hash  $name") 
 校验通过且信任来源时，可在 SmartScreen 选择「更多信息」→「仍要运行」。<br>
 按向导选择安装目录。若设备策略禁止运行，请联系管理员，**不要关闭系统防护**。
 
-从 0.3.0 或 0.4.0 升级时，建议先退出程序，复制整个用户数据目录并另存整库 JSON。沿用原数据目录即可读取旧笔记、书签、阅读位置、书库和导图布局。旧 JSON 里没有的布局和书库索引需要原设备数据目录。多端同步请先在各设备备份并升级。
+从 0.3.0 或 0.4.x 升级时，建议先退出程序，复制整个用户数据目录并另存整库 JSON。沿用原数据目录即可读取旧笔记、书签、阅读位置、书库和导图布局。旧 JSON 里没有的布局和书库索引需要原设备数据目录。多端同步请先在各设备备份并升级。
 
 ## 从一份文档开始
 
@@ -89,18 +89,22 @@ PDF 跨页、EPUB 跨节选区在批注栏按起始页显示一条，点击回�
 
 ## AI 导图
 
-此功能已加入 `main` 分支，现有 0.4.1 安装包不含此功能。可按[从源码运行](#从源码运行)的步骤体验。打开「导图」时默认仍显示批注导图。AI 导图未配置时完全离线，查看已保存的导图也无需联网。
+打开「导图」时默认显示批注导图。切换到「AI 导图」后，可以按 PDF 或 EPUB 的章节整理要点。未配置时完全离线，查看已保存的导图也无需联网。
+
+![页笺 0.5.0 的 AI 导图，按章节展开海岸观察要点，点击节点可跳到原文](docs/ai-map.jpg)
+
+上图使用测试 EPUB《海岸观察手记》，导图文字由本机模拟接口提供。
 
 1. 在「设置 → AI 导图」粘贴 DeepSeek API Key，点击「完成配置」。默认选用 DeepSeek Flash，可在下拉菜单中切换到 DeepSeek V4 Pro。使用其他 OpenAI 兼容服务时，选择「自定义接口与模型」，填写完整的 Chat Completions 地址（形如 `https://example.com/v1/chat/completions`）、模型名和该服务的 Key。
 2. 打开文档，选择「导图 → AI 导图 → 生成 AI 导图」。页笺先在本机提取文字，再显示接口地址、模型名、预计章节数、字符数和请求批次。请确认你有权分享正文且信任接收方。取消确认不会发出请求。
 3. **文档正文会发送到该地址；批注、图片、书签和笔记不会发送。** 请求还包含章节标题、页码、生成指令和模型名，API Key 通过认证请求头发送。切换服务或更换接口地址后需另填 Key。切换两个 DeepSeek 预设模型可沿用同一个 Key。
 4. 生成期间返回阅读、切换到批注导图、按 Esc 或关闭窗口都会先提示，默认「继续生成」。选择停止后无法续跑，已发出的请求无法撤回，可能产生费用。也可直接点击「取消生成」。完成后点击章节或要点跳到原文。**AI 生成，请核对**，尤其要检查页码和摘要是否准确。
 
-**只填一次 Key**。在「设置 → AI 导图」勾选「在此电脑记住 API Key」，点击「保存并完成」。下次启动会恢复接口和模型，看到「已加密保存」后，密码框留空即可。点击「忘记 Key」可移除保存的配置，已有导图不受影响。默认不勾选，临时填写的配置退出后清空。
+**只填一次 Key**　可在「设置 → AI 导图」勾选「在此电脑记住 API Key」，点击「保存并完成」。下次启动会恢复接口和模型，看到「已加密保存」后，密码框留空即可。点击「忘记 Key」可移除保存的配置，已有导图不受影响。默认不勾选，临时填写的配置退出后清空。
 
 Windows 版使用 Electron `safeStorage`，将接口、模型和 Key 一起加密保存在用户数据目录的 `ai-config.enc`，与当前 Windows 用户关联。不会写入 `settings.json`、笔记、整库备份或 WebDAV。系统加密不可用时不能保存，仍可仅在本次会话使用。请勿在共用的 Windows 账户下记住 Key。
 
-**浏览导图**时，把鼠标放在要点上滚动滚轮即可放大或缩小，拖动空白处平移。右上角的「−」「+」也可缩放，点击百分比恢复 100%，点击「适应窗口」查看全图。长图可拖动右侧滚动条快速定位。浏览已保存的导图无需重新生成。
+**浏览导图**　将鼠标移到要点上，用滚轮放大或缩小，拖动空白处平移。右上角的「−」「+」也可缩放，点击百分比恢复 100%，点击「适应窗口」查看全图。长图可拖动右侧滚动条快速定位。浏览已保存的导图无需重新生成。
 
 预设接口为 `https://api.deepseek.com/chat/completions`。外部接口必须使用 HTTPS，本机回环地址可用 HTTP。不接受带账号、查询参数或片段的地址，不跟随重定向。
 
@@ -183,11 +187,11 @@ OCR 默认关闭。在右上角「设置」选择识别方式，或在框选编�
 
 ## 验证状态和已知限制
 
-[0.4.1 CI](https://github.com/panzhaohu666/folia-pdf-notes/actions/runs/52875951439) 在 `windows-latest` 上通过了检查、测试和构建。**安装包未签名，无自动更新。**
+0.5.0 在 Windows 11 x64 上通过类型检查、36 项自动化测试和 9 个桌面脚本，已构建并校验 NSIS 安装包。**安装包未签名，无自动更新。** 详见 [0.5.0 验收记录](docs/acceptance-0.5.0.md)和 [Windows CI](https://github.com/panzhaohu666/folia-pdf-notes/actions/workflows/ci.yml?query=branch%3Av0.5.0)。
 
-0.4.1 的 22 项自动化测试均已通过。实机验收通过的项目包括系统文件对话框、加密 PDF 密码输入，以及用 Edge 查看导出的 PDF。详见 [0.4.1 验收记录](docs/acceptance-0.4.1.md)。
+**AI 导图**使用本机模拟接口验证了发送前确认、失败保留旧图、退出提醒、缩放平移和重启恢复。已用 Windows 本机加密和随机测试 Key 验证保存、复用及删除。未接入真实 AI 服务，未评估生成质量。
 
-**AI 导图（main 分支）** 目前仅做了纯函数和本地假接口测试，含 Electron 自动化、取消与失败回退、缓存重读和备份隔离。未接入真实 AI 服务实测，未完成实机验收。此功能不属于 0.4.1 的验收范围。
+系统文件对话框、加密 PDF 手输密码和 Edge 查看导出件的手动结果见 [0.4.1 验收记录](docs/acceptance-0.4.1.md)，本版未重新手动验证。
 
 ### 仍未验证的项目
 
@@ -196,7 +200,7 @@ OCR 默认关闭。在右上角「设置」选择识别方式，或在框选编�
 - **本机安装与操作** · 完整交互安装、桌面快捷方式和卸载，资源管理器跨窗口拖放，物理触控笔手写。安装、快捷方式和卸载已在临时 Windows 环境中自动验证。
 - **客户端与文档** · 独立 Adobe Acrobat 查看导出件、Anki 导入 TSV、XMind 导入 OPML、处理带真实数字签名的 PDF。
 - **系统环境与签名** · 未安装中文 OCR 语言包的 Windows 实机，以及创建、信任临时证书和实际签署 EXE。缺包提示仅做过模拟测试，自签名脚本仅做过预演和无效输入测试。
-- **第三方服务** · 外部 WebDAV 服务和 OCR 接口。测试未连接第三方服务。
+- **第三方服务** · 外部 AI、WebDAV 服务和 OCR 接口。测试未连接第三方服务。
 
 ### 已知限制
 
