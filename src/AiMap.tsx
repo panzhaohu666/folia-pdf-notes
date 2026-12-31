@@ -42,6 +42,7 @@ export function AiMap({id,doc,config,settings,jumpPage}:AiMapProps) {
     if(!configured) {settings();return}
     const controller=new AbortController()
     job.current=controller
+    window.folia.aiActivity(id,true)
     const {signal}=controller
     setStatus('')
     const pages:string[]=[]
@@ -70,6 +71,7 @@ export function AiMap({id,doc,config,settings,jumpPage}:AiMapProps) {
     } catch(e) {
       setStatus(signal.aborted?'已取消生成':message(e))
     } finally {
+      window.folia.aiActivity(id,false)
       job.current=undefined
       setProgress(undefined)
     }
@@ -115,7 +117,7 @@ export function AiMap({id,doc,config,settings,jumpPage}:AiMapProps) {
         <Sparkles/><h2>从正文生成章节导图</h2>
         <p>按顶层目录整理要点。没有目录时，每 10 页分为一组。<br/>
           跳过没有文字的页面，不使用 OCR，也不会添加批注。</p>
-        <p>{configured?'发送前可核对接口地址和正文数量。':'请先在设置中填写接口地址、模型名和 API Key。'}</p>
+        <p>{configured?'发送前可核对接口地址和正文数量。':'在「配置 AI 导图」中粘贴 DeepSeek API Key，或选择自定义接口。'}</p>
         {!progress && !deleting && !broken &&
           <button className="primary" onClick={generate}><Sparkles/>生成 AI 导图</button>}
       </div> :

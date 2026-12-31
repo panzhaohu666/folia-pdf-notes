@@ -49,6 +49,11 @@ async function launch(){
   app.on('console',m=>logs.push(m.text()))
   await app.evaluate(({dialog})=>{
     global.approve=false
+    global.stopPrompts=[]
+    dialog.showMessageBoxSync=(_win,options)=>{
+      global.stopPrompts.push(options)
+      return global.stopChoice??0
+    }
     dialog.showMessageBox=async (_win,info)=>{
       global.confirmation=info.detail
       return {response:global.approve?1:0}
@@ -75,9 +80,33 @@ try{
   await button('配置 AI 导图').click()
   const secret=w.getByLabel('AI API Key')
   await secret.waitFor()
-  assert.ok(await w.getByLabel('AI 接口地址').evaluate(el=>el===document.activeElement))
+  const model=w.getByLabel('AI 模型',{exact:true})
+  assert.equal(await model.inputValue(),'deepseek-flash')
+  assert.ok(await secret.evaluate(el=>el===document.activeElement))
+  assert.equal(await w.getByLabel('AI 接口地址').count(),0)
+  assert.equal(await w.getByLabel('模型名').count(),0)
   assert.ok(await secret.evaluate(el=>el.getBoundingClientRect().bottom<=el.closest('dialog').getBoundingClientRect().bottom))
   assert.equal(await secret.getAttribute('type'),'password')
+  if(process.env.FOLIA_AI_PREVIEW) await w.locator('dialog.settings section').last().screenshot({path:join(root,'simple.png')})
+  // 使用随机 Key，只检查主进程确认信息。预设地址不允许发出请求。
+  await secret.fill(key)
+  for(const name of ['deepseek-flash','deepseek-v4-pro']) {
+    if(name!=='deepseek-flash') await model.selectOption(name)
+    assert.ok((await secret.inputValue())===key)
+    await button('完成配置').click()
+    await button('生成 AI 导图').click()
+    await w.getByText('已取消生成').waitFor()
+    const info=await app.evaluate(()=>global.confirmation)
+    assert.ok(info.includes('https://api.deepseek.com/chat/completions') && info.includes(name))
+    assert.ok(!info.includes(key))
+    await button('配置 AI 导图').click()
+  }
+  await model.selectOption('custom')
+  assert.equal(await secret.inputValue(),'')
+  await w.getByLabel('AI 接口地址').fill(url)
+  await secret.fill(key)
+  await w.getByLabel('AI 接口地址').fill(url+'/')
+  assert.equal(await secret.inputValue(),'')
   await w.getByLabel('AI 接口地址').fill(url)
   await w.getByLabel('模型名').fill('local')
   await secret.fill(key)
@@ -113,15 +142,49 @@ try{
   await button('重新生成').click()
   for(let i=0;i<100 && calls.length<3;i++) await new Promise(r=>setTimeout(r,50))
   assert.equal(calls.length,3)
+  const prompts=()=>app.evaluate(()=>global.stopPrompts)
+  for(const leave of [
+    ()=>button('返回阅读').click(),
+    ()=>button('批注导图').click(),
+    ()=>w.keyboard.press('Escape'),
+    ()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close())
+  ]) {
+    const before=(await prompts()).length
+    await leave()
+    for(let i=0;i<40 && (await prompts()).length===before;i++) await new Promise(r=>setTimeout(r,25))
+    const shown=await prompts()
+    assert.equal(shown.length,before+1)
+    const prompt=shown.at(-1)
+    assert.equal(prompt.buttons[prompt.defaultId],'继续生成')
+    assert.equal(prompt.cancelId,prompt.defaultId)
+    assert.match(prompt.detail,/无法续/)
+    assert.ok(await button('取消生成').isVisible())
+    assert.equal(calls.length,3)
+  }
+  await app.evaluate(()=>{global.stopChoice=1})
+  await button('批注导图').click()
+  await w.locator('.mind-map').getByText('还没有批注',{exact:true}).waitFor()
+  await button('AI 导图').click()
+  await w.getByText('AI 生成，请核对').waitFor()
+  await button('重新生成').click()
+  for(let i=0;i<100 && calls.length<4;i++) await new Promise(r=>setTimeout(r,50))
+  assert.equal(calls.length,4)
   await button('取消生成').click()
   await w.getByText('已取消生成').waitFor()
   await w.getByText('AI 生成，请核对').waitFor()
   assert.ok(!await w.evaluate(key=>JSON.stringify(localStorage).includes(key),key))
-  await app.close()
+  await button('重新生成').click()
+  for(let i=0;i<100 && calls.length<5;i++) await new Promise(r=>setTimeout(r,50))
+  assert.equal(calls.length,5)
+  const closed=app.waitForEvent('close',{timeout:10000})
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close())
+  await closed
+  app=undefined
   await launch()
   await w.locator('canvas[data-rendered]').first().waitFor()
   await w.getByTitle('设置',{exact:true}).click()
   assert.equal(await w.getByLabel('AI API Key').inputValue(),'')
+  assert.equal(await w.getByLabel('AI 模型',{exact:true}).inputValue(),'deepseek-flash')
   await w.getByTitle('关闭设置').click()
   await showMap()
   await w.getByText('AI 生成，请核对').waitFor()
@@ -135,6 +198,7 @@ try{
   await w.locator('.epub-body h1').first().waitFor()
   await showMap()
   await button('配置 AI 导图').click()
+  await w.getByLabel('AI 模型',{exact:true}).selectOption('custom')
   await w.getByLabel('AI 接口地址').fill(url)
   await w.getByLabel('模型名').fill('local')
   await w.getByLabel('AI API Key').fill(key)
@@ -169,7 +233,7 @@ try{
     }
   }
   assert.ok(logs.every(s=>!s.includes(key)))
-  console.log('PASS AI map / loopback only / consent / cancel / failure / reopen / delete / PDF + EPUB')
+  console.log('PASS AI map / preset models / loopback only / consent / leave + close prompts / cancel / failure / reopen / delete / PDF + EPUB')
 }finally{
   await app?.close()
   server.closeAllConnections()

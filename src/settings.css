@@ -10,7 +10,9 @@
 .settings p { font-size:13px; color:var(--soft); line-height:1.75; margin:8px 0 }
 .settings label { margin-top:8px; color:var(--soft); font-size:13px; justify-content:space-between }
 .settings input,.settings select { border:1px solid var(--line); background:var(--light); border-radius:7px; padding:6px 9px; color:var(--fg) }
-.settings input { width:calc(100% - 76px) }
+.settings input,.settings .ai-settings select { width:calc(100% - 76px) }
+.ai-settings .service-row:last-child { margin-top:14px }
+.ai-settings small { color:var(--soft) }
 .service-row span,.ocr-row { color:var(--teal); font-size:13px; overflow-wrap:anywhere }
 .ocr-row { padding:9px 0 0; flex-wrap:wrap }
 .ocr-row button { background:var(--tint) }

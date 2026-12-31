@@ -14,8 +14,7 @@ import { MindMap } from './MindMap'
 import { Shelf, pdfCover } from './Shelf'
 import { inkPreview, type Pen } from './Ink'
 import { Password, type Prompt } from './Password'
-import { Settings } from './Settings'
-import type { AiConfig } from '../electron/aiMap'
+import { Settings, defaultAi, type AiSettings } from './Settings'
 
 import { editMarks } from '../electron/changes'
 
@@ -58,7 +57,7 @@ interface PaneProps {
   setTheme(theme:Theme):void
   toggleSplit():void
   ocr:OcrConfig
-  ai:AiConfig
+  ai:AiSettings
   configureAi():void
   settings():void
   configuring:boolean
@@ -70,7 +69,7 @@ export default function App() {
   const [split,setSplit] = useState(false)
   const [settings,setSettings] = useState<'general'|'ai'|null>(null)
   const [ocr,setOcr] = useState<OcrConfig>({mode:'off',url:'',key:''})
-  const [ai,setAi] = useState<AiConfig>({url:'',model:'',key:''})
+  const [ai,setAi] = useState<AiSettings>(defaultAi)
   const [dav,setDav] = useState<DavConfig>({url:'',username:'',password:''})
   const [focus,setFocus] = useState<Slot>(0)
   const panes = useRef(new Map<Slot,PaneHandle>()).current

@@ -136,14 +136,18 @@ export function MindMap({ book, doc, config, jumpPage, settings, jump, close }: 
     setFolded(next)
   }
 
-  return <dialog ref={dialog} className="mind-map" aria-label="思维导图" onCancel={close}
+  function leave(next:()=>void) {
+    if(!ai || window.folia.confirmLeaveAi(book.id)) next()
+  }
+  return <dialog ref={dialog} className="mind-map" aria-label="思维导图"
+    onCancel={e=>{e.preventDefault();leave(close)}}
     onKeyDown={e => e.stopPropagation()} onDragOver={e => {e.preventDefault(); e.stopPropagation()}}
     onDrop={e => {e.preventDefault(); e.stopPropagation()}}>
     <header className="map-bar">
-      <button title="关闭思维导图" onClick={close}><ArrowLeft/>返回阅读</button>
+      <button title="关闭思维导图" onClick={()=>leave(close)}><ArrowLeft/>返回阅读</button>
       <div className="divider"/>
       <div className="map-switch" role="group" aria-label="导图类型">
-        <button aria-pressed={!ai} onClick={()=>setAi(false)}><Network/>批注导图</button>
+        <button aria-pressed={!ai} onClick={()=>leave(()=>setAi(false))}><Network/>批注导图</button>
         <button aria-pressed={ai} onClick={()=>setAi(true)}>AI 导图</button>
       </div>
       {!ai && <><small>{book.notes.length} 条批注</small>

@@ -82,6 +82,8 @@ export interface Bridge {
   aiMap(id:string,remove?:boolean):Promise<AiChapter[]|null>
   generateAi(id:string,config:AiConfig,pages:string[],chapters:import('./outline').Chapter[],
     progress:(done:number,total:number)=>void):Promise<AiChapter[]|null>
+  aiActivity(id:string,running:boolean):void
+  confirmLeaveAi(id:string):boolean
   cancelAi(id:string):Promise<void>
   ocrIndex(id:string,data?:OcrIndex|null):Promise<OcrIndex>
   recognize(config:OcrConfig,image:string): Promise<string>

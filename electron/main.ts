@@ -40,6 +40,16 @@ function remember() { atomicWrite(settings, JSON.stringify(prefs)) }
 let window: BrowserWindow
 const shelf = new Shelf(root)
 const aiMaps = new AiMaps(root,(url,init)=>net.fetch(url,init))
+// 正文提取在渲染进程，请求在主进程。两段都需要在用户离开前提醒。
+const generating = new Set<string>()
+function confirmStopAi(quit:boolean) {
+  return dialog.showMessageBoxSync(window,{
+    type:'warning',title:'AI 导图正在生成',
+    message:quit?'关闭页笺会中断 AI 导图生成，仍要退出吗？':'离开此页面会中断 AI 导图生成，仍要离开吗？',
+    detail:'本次进度无法续传，已保存的导图不受影响。已发出的请求可能产生费用。',
+    buttons:['继续生成',quit?'停止并退出':'停止并离开'],defaultId:0,cancelId:0
+  })===1
+}
 const current = new Map<Slot,string>()
 function checkSlot(slot:Slot) {
   if (slot !== 0 && slot !== 1) throw Error('阅读栏无效')
@@ -82,13 +92,22 @@ function handleFiles() {
     if(remove===true) {aiMaps.delete(id);return null}
     return aiMaps.load(id,total)
   })
+  ipcMain.on('ai-activity',(_,id:string,running:boolean)=>{
+    if(running===true && [...current.values()].includes(id)) generating.add(id)
+    else if(running===false) generating.delete(id)
+  })
+  ipcMain.on('ai-confirm-leave',(event,id:string)=>{
+    const leave=!generating.has(id) || confirmStopAi(false)
+    if(leave) aiMaps.cancel(id)
+    event.returnValue=leave
+  })
   ipcMain.handle('ai-cancel',(_,id:string)=>aiMaps.cancel(id))
   ipcMain.handle('ai-generate',(event,id:string,config:AiConfig,pages:string[],chapters:Chapter[])=>{
     const total=aiPages(id)
     return aiMaps.generate(id,total,pages,chapters,config,async summary=>{
       const result=await dialog.showMessageBox(window,{
         type:'question',title:'生成 AI 导图',message:'确认发送文档正文？',
-        detail:'接口地址：'+summary.url+'\n约 '+summary.chapters+' 章、'+summary.characters+' 个字符，分 '+summary.batches+
+        detail:'接口地址：'+summary.url+'\n模型：'+config.model.trim()+'\n约 '+summary.chapters+' 章、'+summary.characters+' 个字符，分 '+summary.batches+
           ' 批请求。\n\n文档正文会发送到该地址；批注、图片、书签和笔记不会发送。\n仅在信任该服务并有权分享正文时继续。',
         buttons:['取消','确认生成'],defaultId:0,cancelId:0
       })
@@ -255,7 +274,16 @@ async function start() {
     })
     if (choice === 1) event.preventDefault()
   })
-  window.webContents.on('did-start-navigation',()=>{for(const id of current.values()) aiMaps.cancel(id)})
+  window.on('close',event=>{
+    if(!generating.size) return
+    if(!confirmStopAi(true)) {event.preventDefault();return}
+    for(const id of generating) aiMaps.cancel(id)
+  })
+  window.webContents.on('did-start-navigation',details=>{
+    if(!details.isMainFrame || details.isSameDocument) return
+    generating.clear()
+    for(const id of current.values()) aiMaps.cancel(id)
+  })
   window.webContents.on('destroyed',()=>{for(const id of current.values()) aiMaps.cancel(id)})
   window.once('ready-to-show', () => window.show())
   await window.loadURL(dev || 'folia://reader/index.html')

@@ -4,12 +4,16 @@ import type { AiConfig } from '../electron/aiMap'
 import type { DavConfig, OcrConfig } from '../electron/model'
 import './settings.css'
 
+const deepSeekUrl='https://api.deepseek.com/chat/completions'
+export interface AiSettings extends AiConfig { custom:boolean }
+export const defaultAi:AiSettings={custom:false,url:deepSeekUrl,model:'deepseek-flash',key:''}
+
 interface Props {
   ocr:OcrConfig
   setOcr(config:OcrConfig):void
-  ai:AiConfig
+  ai:AiSettings
   focusAi:boolean
-  setAi(config:AiConfig):void
+  setAi(config:AiSettings):void
   dav:DavConfig
   setDav(config:DavConfig):void
   sync():Promise<number>
@@ -17,7 +21,12 @@ interface Props {
 }
 
 export function Settings({ocr,setOcr,dav,setDav,ai,setAi,focusAi,sync,close}:Props) {
-  const address=useRef<HTMLInputElement>(null)
+  const keyInput=useRef<HTMLInputElement>(null)
+  const configured=!!(ai.url.trim() && ai.model.trim() && ai.key.trim())
+  function chooseModel(model:string) {
+    if(model==='custom') setAi({custom:true,url:'',model:'',key:''})
+    else setAi({...defaultAi,model,key:ai.custom?'':ai.key})
+  }
   const ref = useRef<HTMLDialogElement>(null)
   const [busy,setBusy] = useState(false)
   const [status,setStatus] = useState('')
@@ -37,7 +46,7 @@ export function Settings({ocr,setOcr,dav,setDav,ai,setAi,focusAi,sync,close}:Pro
     const node = ref.current!
     node.showModal()
     if(focusAi) {
-      address.current?.focus({preventScroll:true})
+      keyInput.current?.focus({preventScroll:true})
       node.scrollTop=node.scrollHeight
     }
     return ()=>node.close()
@@ -104,18 +113,31 @@ export function Settings({ocr,setOcr,dav,setDav,ai,setAi,focusAi,sync,close}:Pro
         <button className="primary" disabled={!dav.url.trim() || busy} onClick={()=>run()}><CloudSync/>立即同步</button>
       </div>
     </section>
-    <section>
+    <section className="ai-settings">
       <div className="service-row"><Sparkles/><strong>AI 导图</strong><div className="grow"/>
-        <small>{ai.url.trim()&&ai.model.trim()&&ai.key.trim()?'已配置 · 本次会话':'未启用'}</small>
+        <small>{configured?'已填写 · 仅本次会话':'未启用'}</small>
       </div>
-      <p>使用 OpenAI 兼容接口。仅在你确认生成时发送章节标题和正文。修改接口地址会清空 Key。</p>
-      <label>接口地址<input ref={address} aria-label="AI 接口地址" type="url" autoComplete="off" value={ai.url}
-        placeholder="https://…/v1/chat/completions" onChange={e=>setAi({...ai,url:e.target.value,key:''})}/></label>
-      <label>模型名<input autoComplete="off" placeholder="填写服务提供的模型名" value={ai.model}
-        onChange={e=>setAi({...ai,model:e.target.value})}/></label>
-      <label>API Key<input aria-label="AI API Key" type="password" autoComplete="off" value={ai.key}
-        onChange={e=>setAi({...ai,key:e.target.value})}/></label>
+      <p>{ai.custom?'使用 OpenAI 兼容接口。更换地址时会清空 Key。':'粘贴 DeepSeek API Key 即可使用，也可以自己选模型。'}</p>
+      <label>模型<select aria-label="AI 模型" value={ai.custom?'custom':ai.model}
+        onChange={e=>chooseModel(e.target.value)}>
+        <option value="deepseek-flash">DeepSeek Flash（默认）</option>
+        <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
+        <option value="custom">自定义接口与模型…</option>
+      </select></label>
+      {ai.custom && <>
+        <label>接口地址<input aria-label="AI 接口地址" type="url" autoComplete="off" value={ai.url}
+          placeholder="https://…/v1/chat/completions" onChange={e=>setAi({...ai,url:e.target.value,key:''})}/></label>
+        <label>模型名<input autoComplete="off" placeholder="填写服务提供的模型名" value={ai.model}
+          onChange={e=>setAi({...ai,model:e.target.value})}/></label>
+      </>}
+      <label>API Key<input ref={keyInput} aria-label="AI API Key" type="password" autoComplete="off"
+        placeholder={ai.custom?'粘贴 API Key':'粘贴 DeepSeek API Key'} value={ai.key}
+        onChange={e=>setAi({...ai,key:e.target.value.trim()})}/></label>
+      <div className="service-row">
+        <small>确认生成后才会发送章节标题和正文。</small><div className="grow"/>
+        <button className="primary" disabled={!configured||busy} onClick={close}>完成配置</button>
+      </div>
     </section>
-    <footer>仅保存最近同步时间。重启后 OCR 关闭，服务地址、模型名和凭据清空。</footer>
+    <footer>仅保存最近同步时间。重启后 OCR 关闭，AI 恢复默认模型，所有服务凭据清空。</footer>
   </dialog>
 }
